@@ -144,7 +144,11 @@ test('a back interrupted during download leaves the laptop untouched', { skip },
   const s = setup();
   s.move();
   s.write(s.there('a.txt'), 'two');
-  assert.throws(() => s.back({ transport: dropAfter(s.transport, 'pack') }), /connection lost/);
+  // The reply never reaches the laptop; the server sweeps such files after a day, the test right away.
+  const replies = [];
+  const recording = { ...s.transport, run: args => { if (args[0] === 'pack') replies.push(args[2]); return s.transport.run(args); } };
+  assert.throws(() => s.back({ transport: dropAfter(recording, 'pack') }), /connection lost/);
+  for (const file of replies) fs.rmSync(file, { force: true });
   assert.equal(s.read(s.here('a.txt')), 'one');
   s.back();
   assert.equal(s.read(s.here('a.txt')), 'two');
