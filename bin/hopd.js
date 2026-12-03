@@ -7,9 +7,11 @@ import { move, back, undo, HopdError } from '../src/session.js';
 import { sshTransport } from '../src/transport.js';
 import { slugOf } from '../src/paths.js';
 import { serve } from '../src/serve.js';
+import { launch } from '../src/launch.js';
+import { qrText } from '../src/qr.js';
 
 const USAGE = `usage:
-  hopd move [session] --to user@host:/path [--key file] [--dry-run] [--force]
+  hopd move [session] --to user@host:/path [--key file] [--port 8787] [--no-start] [--dry-run] [--force]
   hopd back [session] [--dry-run] [--force] [--keep-env]
   hopd undo [--force]
   hopd status
@@ -59,9 +61,11 @@ async function main(argv) {
       key: { type: 'string' },
       project: { type: 'string' },
       port: { type: 'string', default: '8787' },
+      name: { type: 'string' },
       force: { type: 'boolean', default: false },
       'dry-run': { type: 'boolean', default: false },
       'keep-env': { type: 'boolean', default: false },
+      'no-start': { type: 'boolean', default: false },
       help: { type: 'boolean', short: 'h' },
     },
   });
@@ -74,9 +78,17 @@ async function main(argv) {
     const [, host, dir] = target;
     const project = process.cwd();
     const id = session || latestSession(project);
-    const r = move({ project, id, host, dir, key: opts.key ?? null, transport: sshTransport(host, opts.key), configDir, force: opts.force, dryRun });
+    const transport = sshTransport(host, opts.key);
+    const r = move({ project, id, host, dir, key: opts.key ?? null, transport, configDir, force: opts.force, dryRun });
     if (dryRun) return printPlan(r, 'on the server');
-    return console.log(`moved ${id} to ${host}:${dir}: sent ${r.send.length} files (${size(r.bytes)}), deleted ${r.remove.length} there`);
+    console.log(`moved ${id} to ${host}:${dir}: sent ${r.send.length} files (${size(r.bytes)}), deleted ${r.remove.length} there`);
+    if (opts['no-start']) return;
+    const link = launch(transport, { id, dir, port: Number(opts.port) });
+    if (!link.url) {
+      return console.log(`Claude is running on the server. No tunnel (cloudflared) found; reach the phone page through your own tunnel at ${link.local}`);
+    }
+    console.log(`\nClaude is running on the server. Open this on your phone:\n\n  ${link.url}\n\n${qrText(link.url)}`);
+    return console.log('Anyone with this link can talk to your Claude. Keep it private.');
   }
 
   if (command === 'back') {
@@ -106,7 +118,7 @@ async function main(argv) {
   if (command === 'serve') {
     if (!session || !opts.project) throw new HopdError('serve needs a session id and --project');
     const port = Number(opts.port);
-    await serve({ project: path.resolve(opts.project), id: session, port });
+    await serve({ project: path.resolve(opts.project), id: session, port, name: opts.name });
     return console.log(`hopd is serving ${session} on 127.0.0.1:${port}`);
   }
 

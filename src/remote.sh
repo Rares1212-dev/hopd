@@ -2,6 +2,8 @@
 # Server half of hopd. It arrives on stdin: ssh host bash -s -- <command> [args...]
 set -euo pipefail
 cd "$HOME"
+# Prefix of hopd's services and tmux sessions; tests set their own so they never touch a real one.
+prefix=${HOPD_NAME:-hopd}
 
 if command -v sha256sum >/dev/null; then hasher=(sha256sum); else hasher=(shasum -a 256); fi
 # GNU tar reads option-looking lines and escapes in -T lists; file names must stay literal.
@@ -80,8 +82,8 @@ apply() {
 pack() {
   local work="${2%.tar}" conv tree dir
   conv=$(conv_dir "$3")
-  # The phone bridge runs Claude in this tmux session; stop it so the conversation stops changing.
-  tmux kill-session -t hopd-claude 2>/dev/null || true
+  # Stop Claude and the phone link so the conversation stops changing.
+  stop_services
   test -f "$conv/$4.jsonl"
   rm -rf "$work"
   mkdir -p "$work/conversation"
@@ -110,9 +112,101 @@ wipe_env() {
 
 cleanup() { rm -f -- "$@"; }
 
+# A program's full path, even when ssh hands us a bare PATH.
+find_bin() {
+  local p
+  for p in "$(command -v "$1" 2>/dev/null || true)" "$HOME/.local/bin/$1" "$HOME/bin/$1" "/usr/local/bin/$1"; do
+    if [ -n "$p" ] && [ -x "$p" ]; then printf '%s\n' "$p"; return 0; fi
+  done
+  return 1
+}
+
+# install_app <archive>: the copy of hopd the server runs, swapped in whole.
+install_app() {
+  local app="$HOME/.hopd/app"
+  rm -rf "$app.new" "$app.old"
+  mkdir -p "$app.new"
+  tar -xzf "$1" -C "$app.new"
+  rm -f "$1"
+  if [ -d "$app" ]; then mv "$app" "$app.old"; fi
+  mv "$app.new" "$app"
+  rm -rf "$app.old"
+}
+
+# systemd keeps services up after logout and reboot, but only with lingering on.
+use_systemd() {
+  if [ -n "${HOPD_NO_SYSTEMD:-}" ]; then return 1; fi
+  systemctl --user show-environment >/dev/null 2>&1 || return 1
+  loginctl show-user "$(id -un)" -p Linger 2>/dev/null | grep -q yes && return 0
+  sudo -n loginctl enable-linger "$(id -un)" 2>/dev/null
+}
+
+stop_services() {
+  systemctl --user disable --now "$prefix-serve.service" "$prefix-tunnel.service" >/dev/null 2>&1 || true
+  local s
+  for s in serve tunnel claude; do tmux kill-session -t "$prefix-$s" 2>/dev/null || true; done
+}
+
+unit() {
+  printf '[Unit]\nDescription=%s\n\n[Service]\nExecStart=%s\nRestart=always\nRestartSec=5\n\n[Install]\nWantedBy=default.target\n' "$1" "$2"
+}
+
+# start_services <id> <dir> <port>: Claude with the phone link, plus a tunnel when cloudflared is installed.
+start_services() {
+  local id=$1 dir=$2 port=$3 node cloudflared units="$HOME/.config/systemd/user" names=("$prefix-serve")
+  node=$(find_bin node) || { echo "node is not installed on the server" >&2; exit 3; }
+  find_bin claude >/dev/null || { echo "Claude Code is not installed on the server" >&2; exit 3; }
+  stop_services
+  mkdir -p "$HOME/.hopd"
+  # A fresh move starts fresh: forget an old STOP from the phone.
+  rm -f "$HOME/.hopd/tunnel.log" "$HOME/.hopd/run-tunnel" "$HOME/.hopd/killed"
+  # Small launchers keep the quoting in bash instead of systemd's own syntax. They carry HOME and
+  # PATH because systemd and an already running tmux server would hand them their own.
+  printf '#!/usr/bin/env bash\nexport HOME=%q PATH=%q\nexec %q %q serve %q --project %q --port %q --name %q\n' \
+    "$HOME" "$PATH" "$node" "$HOME/.hopd/app/bin/hopd.js" "$id" "$dir" "$port" "$prefix-claude" > "$HOME/.hopd/run-serve"
+  if cloudflared=$(find_bin cloudflared); then
+    printf '#!/usr/bin/env bash\nexec %q tunnel --no-autoupdate --url %q --logfile %q\n' \
+      "$cloudflared" "http://127.0.0.1:$port" "$HOME/.hopd/tunnel.log" > "$HOME/.hopd/run-tunnel"
+    names+=("$prefix-tunnel")
+  fi
+  chmod 700 "$HOME"/.hopd/run-*
+
+  if use_systemd; then
+    mkdir -p "$units"
+    unit "hopd: Claude Code and the phone link" "$HOME/.hopd/run-serve" > "$units/$prefix-serve.service"
+    if [ -f "$HOME/.hopd/run-tunnel" ]; then unit "hopd: tunnel to the phone" "$HOME/.hopd/run-tunnel" > "$units/$prefix-tunnel.service"; fi
+    systemctl --user daemon-reload
+    systemctl --user enable --now "${names[@]/%/.service}" >/dev/null 2>&1
+    echo systemd
+  else
+    tmux new-session -d -s "$prefix-serve" "$HOME/.hopd/run-serve"
+    if [ -f "$HOME/.hopd/run-tunnel" ]; then tmux new-session -d -s "$prefix-tunnel" "$HOME/.hopd/run-tunnel"; fi
+    echo tmux
+  fi
+}
+
+# link <port>: once hopd serve answers, its secret and the tunnel's public address (empty without a tunnel).
+link() {
+  local i url=''
+  for i in $(seq 60); do
+    if [ -s "$HOME/.hopd/token" ] && (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; then break; fi
+    if [ "$i" = 60 ]; then echo "hopd serve did not start; see ~/.hopd" >&2; exit 4; fi
+    sleep 0.5
+  done
+  if [ -f "$HOME/.hopd/run-tunnel" ]; then
+    for i in $(seq 60); do
+      url=$(grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' "$HOME/.hopd/tunnel.log" 2>/dev/null | head -1 || true)
+      if [ -n "$url" ]; then break; fi
+      sleep 0.5
+    done
+  fi
+  cat "$HOME/.hopd/token"
+  printf '\n%s\n' "$url"
+}
+
 command=$1
 shift
 case $command in
-  survey | apply | pack | wipe_env | cleanup) "$command" "$@" ;;
+  survey | apply | pack | wipe_env | cleanup | install_app | start_services | stop_services | link) "$command" "$@" ;;
   *) echo "unknown command: $command" >&2; exit 2 ;;
 esac

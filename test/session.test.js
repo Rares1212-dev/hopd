@@ -16,7 +16,7 @@ const skip = process.platform === 'win32' && 'the server side is Linux; covered 
 
 function localServer(home) {
   return {
-    run: args => check(spawnSync('bash', ['-s', '--', ...args], { input: SCRIPT, encoding: 'utf8', env: { ...process.env, HOME: home } }), args[0]).stdout,
+    run: args => check(spawnSync('bash', ['-s', '--', ...args], { input: SCRIPT, encoding: 'utf8', env: { ...process.env, HOME: home, HOPD_NAME: `hopd-test-${process.pid}` } }), args[0]).stdout,
     put: (local, remote) => fs.copyFileSync(local, remote),
     get: (remote, local) => fs.copyFileSync(remote, local),
   };

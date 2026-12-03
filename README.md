@@ -4,7 +4,7 @@ Close your laptop and Claude Code stops. Your session, its memory and your proje
 
 hopd moves a live Claude Code session to a server you own, with everything it needs to keep going, and brings it back when you return. Same conversation, same files, same memory.
 
-> **Status:** early. Moving sessions there and back works and is tested on Linux, macOS and Windows. Driving the session from your phone is being built in this repo next.
+> **Status:** early. Moving sessions there and back, and driving them from your phone, work and are tested. Expect rough edges.
 
 ## How it works
 
@@ -16,13 +16,22 @@ hopd move --to you@your-server:/home/you/my-app
 - Sends the project, the conversation and its memory. Only files that changed since the last move travel.
 - Rewrites every path in the conversation for the server, so Claude finds its files there.
 - Parks the session on your laptop so you can't continue it in two places by accident.
+- Starts Claude on the server and prints a private link and QR code for your phone.
+
+## From your phone
+
+The phone page shows the conversation and lets you write to Claude. Claude works on its own, but before it runs a command, edits a file outside the project or touches `.env`, it asks, and your phone shows **Yes** and **No**. Reading files and editing inside the project need no answer. No answer in 9 minutes counts as no.
+
+**STOP** cancels whatever Claude is doing and keeps it stopped until you start it again.
+
+On the server Claude runs as a `systemd --user` service, so it survives you logging out and the server rebooting (tmux if systemd isn't available). The link goes through a [Cloudflare quick tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/do-more-with-tunnels/trycloudflare/) when `cloudflared` is installed on the server; without it, put your own tunnel in front of `127.0.0.1:8787`. `--no-start` skips all of this.
 
 ```
 hopd back
 ```
 
 - Brings the conversation and every change home: new, edited and deleted files.
-- Wipes `.env` files from the server.
+- Stops Claude and the link on the server and wipes its `.env` files.
 - Keeps a backup of everything it changed, so `hopd undo` puts your laptop back exactly as it was.
 
 Preview either direction with `--dry-run`. Check what is away with `hopd status`.
@@ -31,7 +40,8 @@ Preview either direction with `--dry-run`. Check what is away with `hopd status`
 
 - Node.js 22 or newer on your laptop.
 - A Linux server you can reach with `ssh` (any small VPS or a free cloud instance), with `bash` and `tar`.
-- Claude Code installed and signed in on the server.
+- Claude Code installed and signed in on the server, and Node.js 22 or newer there too.
+- `tmux` on the server, and `cloudflared` for the phone link.
 
 ## Install
 
@@ -74,6 +84,8 @@ hopd refuses instead of guessing:
 Both sides keep backups of whatever they overwrite: `~/.hopd/backups` on each machine, the most recent ones only.
 
 If the connection drops halfway, run the same command again. Nothing is left half applied.
+
+The phone link contains a long random secret; anyone who has the link can talk to your Claude, so keep it private.
 
 What it can't protect: anyone who controls your server can read the project and use your Claude login there. Use a server only you have access to.
 
