@@ -5,11 +5,13 @@ import path from 'node:path';
 import { createBridge } from '../src/bridge.js';
 import { approvals } from '../src/approvals.js';
 import { devices } from '../src/devices.js';
+import { activityLog } from '../src/activity.js';
 import { tempDir } from './helpers.js';
 
 const sent = [];
 const home = tempDir('hopd-bridge-');
 const store = devices(home);
+const activity = activityLog(home);
 const fakeClaude = {
   running: () => true,
   killed: () => false,
@@ -20,6 +22,7 @@ const fakeClaude = {
 };
 const server = createBridge({
   devices: store,
+  activity,
   claude: fakeClaude,
   transcript: () => JSON.stringify({ type: 'user', message: { content: 'hi' } }),
   approvals: approvals(home),
@@ -97,6 +100,12 @@ test('decisions only for requests that are waiting', async () => {
   assert.equal((await post('/api/decide', { id: '0123456789ab', decision: 'maybe' })).status, 400);
   assert.equal((await post('/api/decide', { id: '0123456789ab', decision: 'allow' })).status, 200);
   assert.equal(fs.readFileSync(path.join(home, 'decided', '0123456789ab'), 'utf8'), 'allow');
+});
+
+test('everything done from a phone is in the activity log', () => {
+  const events = activity.recent().map(e => e.event);
+  for (const e of ['paired', 'pair refused', 'message', 'answer']) assert.ok(events.includes(e), e);
+  assert.equal(activity.recent().find(e => e.event === 'message').text, 'build it');
 });
 
 test('a revoked phone is locked out at once', async () => {

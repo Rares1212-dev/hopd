@@ -215,9 +215,16 @@ phones() {
   "$node" "$HOME/.hopd/app/bin/hopd.js" phone --here "$@"
 }
 
+# activity: the last events from the activity log, readable.
+activity() {
+  local node
+  node=$(find_bin node)
+  "$node" "$HOME/.hopd/app/bin/hopd.js" log --here
+}
+
 command=$1
 shift
 case $command in
-  survey | apply | pack | wipe_env | cleanup | install_app | start_services | stop_services | link | phones) "$command" "$@" ;;
+  survey | apply | pack | wipe_env | cleanup | install_app | start_services | stop_services | link | phones | activity) "$command" "$@" ;;
   *) echo "unknown command: $command" >&2; exit 2 ;;
 esac

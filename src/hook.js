@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { activityLog } from './activity.js';
 
 const SAFE = new Set(['Read', 'Glob', 'Grep', 'LS', 'TodoWrite', 'NotebookRead']);
 const EDITS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
@@ -33,37 +34,41 @@ export async function decide(event, { home, wait = 540_000, poll = 500 }) {
   const pending = path.join(home, 'pending');
   const decided = path.join(home, 'decided');
   const killedFile = path.join(home, 'killed');
-  const log = entry => fs.appendFileSync(path.join(home, 'log.jsonl'), `${JSON.stringify({ ...entry, ts: Date.now() })}\n`);
+  const activity = activityLog(home);
+  const tool = event.tool_name;
+  const outcome = (decision, by, details) => activity.add(decision === 'allow' ? 'allowed' : 'denied', { tool, by, ...details });
   fs.mkdirSync(pending, { recursive: true });
   fs.mkdirSync(decided, { recursive: true });
 
   const quick = quickDecision(event, fs.existsSync(killedFile));
   if (quick) {
-    if (quick[0] === 'deny' || EDITS.has(event.tool_name)) log({ tool: event.tool_name, decision: quick[0], by: 'rule' });
+    const file = event.tool_input?.file_path;
+    if (quick[0] === 'deny') outcome('deny', 'stop switch');
+    else if (EDITS.has(tool)) outcome('allow', quick[1], { file });
     return quick;
   }
 
   const id = randomBytes(6).toString('hex');
   const request = path.join(pending, `${id}.json`);
   fs.writeFileSync(request, JSON.stringify({ id, tool: event.tool_name, input: event.tool_input ?? {}, cwd: event.cwd, ts: Date.now() }));
-  log({ id, tool: event.tool_name, input: event.tool_input, decision: 'asked' });
+  activity.add('asked', { id, tool, input: event.tool_input });
   try {
     for (const end = Date.now() + wait; Date.now() < end; await sleep(poll)) {
       if (fs.existsSync(killedFile)) {
-        log({ id, decision: 'deny', by: 'stop switch' });
+        outcome('deny', 'stop switch', { id });
         return ['deny', KILLED_REASON];
       }
       const answerFile = path.join(decided, id);
       if (fs.existsSync(answerFile)) {
         const answer = fs.readFileSync(answerFile, 'utf8').trim();
         fs.rmSync(answerFile, { force: true });
-        log({ id, decision: answer === 'allow' ? 'allow' : 'deny', by: 'phone' });
+        outcome(answer, 'phone', { id });
         return answer === 'allow'
           ? ['allow', 'approved on the phone']
           : ['deny', 'The user said no on the phone. Ask what they want instead.'];
       }
     }
-    log({ id, decision: 'deny', by: 'timeout' });
+    outcome('deny', 'no answer in time', { id });
     return ['deny', 'No answer from the phone in time. Ask again later.'];
   } finally {
     fs.rmSync(request, { force: true });

@@ -53,6 +53,8 @@ test('installs hopd on the server and starts the phone link', { skip: !hasTmux &
     assert.match(run(['phones', '--list']), /^[0-9a-f]{6} {2}browser /);
     assert.equal(run(['phones', '--revoke', 'all']).trim(), 'all phones removed');
     assert.equal((await fetch(`${origin}/api/state`, { headers })).status, 404, 'revoked from the laptop');
+    const log = run(['activity']).trim().split('\n').map(l => l.slice(18));
+    assert.deepEqual(log.slice(-3), ['a phone was paired (browser)', 'a spent or wrong pairing link was opened (from 127.0.0.1)', 'phone all was removed']);
 
     // Installing again swaps the app in place while it runs.
     launch(server, { id: ID, dir, port });

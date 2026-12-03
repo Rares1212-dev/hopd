@@ -9,6 +9,7 @@ import { slugOf } from '../src/paths.js';
 import { serve } from '../src/serve.js';
 import { launch, pairingLink } from '../src/launch.js';
 import { devices } from '../src/devices.js';
+import { activityLog, describe } from '../src/activity.js';
 import { qrText } from '../src/qr.js';
 
 const USAGE = `usage:
@@ -17,6 +18,7 @@ const USAGE = `usage:
   hopd undo [--force]
   hopd status
   hopd phone [--list | --revoke <id|all>]   pair another phone, or manage the paired ones
+  hopd log                                   what happened on the server: Claude's requests, your answers
 
 on the server:
   hopd serve <session> --project /path [--port 8787]`;
@@ -53,11 +55,14 @@ function printLink(link) {
 const when = ms => new Date(ms).toISOString().slice(0, 16).replace('T', ' ');
 
 // Runs on the server: the phones paired with this machine's hopd serve.
+const serverHome = path.join(os.homedir(), '.hopd');
+
 function phonesHere(opts) {
-  const store = devices(path.join(os.homedir(), '.hopd'));
+  const store = devices(serverHome);
   if (opts.new) return console.log(store.newCode());
   if (opts.revoke) {
     if (!store.revoke(opts.revoke)) throw new HopdError(`no paired phone "${opts.revoke}"`);
+    activityLog(serverHome).add('revoked', { id: opts.revoke });
     return console.log(opts.revoke === 'all' ? 'all phones removed' : `phone ${opts.revoke} removed`);
   }
   const list = store.list();
@@ -131,6 +136,15 @@ async function main(argv) {
       return process.stdout.write(transport.run(['phones', ...(opts.revoke ? ['--revoke', opts.revoke] : ['--list'])]));
     }
     return printLink(pairingLink(transport.run(['link', opts.port]), opts.port));
+  }
+
+  if (command === 'log') {
+    if (opts.here) {
+      const events = activityLog(serverHome).recent(50);
+      return console.log(events.length ? events.map(describe).join('\n') : 'nothing happened yet');
+    }
+    const rec = awaySession();
+    return process.stdout.write(sshTransport(rec.host, rec.key).run(['activity']));
   }
 
   if (command === 'back') {

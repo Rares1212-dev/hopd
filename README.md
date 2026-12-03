@@ -26,6 +26,8 @@ The phone page shows the conversation and lets you write to Claude. Claude works
 
 The link works once: the first phone that opens it is paired and keeps its own key, and the link is spent. It also expires after 15 minutes. `hopd phone` gives a new link for another phone, `hopd phone --list` shows the paired ones and `hopd phone --revoke <id|all>` locks one out. Each move starts with no phones paired.
 
+`hopd log` shows what happened on the server while you were away: every command Claude asked to run and how it was answered, files it edited, messages sent from a phone, phones paired and pairing links that were opened twice.
+
 On the server Claude runs as a `systemd --user` service, so it survives you logging out and the server rebooting (tmux if systemd isn't available). The link goes through a [Cloudflare quick tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/do-more-with-tunnels/trycloudflare/) when `cloudflared` is installed on the server; without it, put your own tunnel in front of `127.0.0.1:8787`. `--no-start` skips all of this.
 
 ```

@@ -49,9 +49,10 @@ function readJson(req) {
 
 /**
  * claude: the session from claude.js. transcript: () => the transcript text or null.
- * approvals: { pending(), decide(id, decision) }. devices: from devices.js. page: the phone page's HTML.
+ * approvals: { pending(), decide(id, decision) }. devices: from devices.js. activity: from activity.js.
+ * page: the phone page's HTML.
  */
-export function createBridge({ devices, claude, transcript, approvals, page }) {
+export function createBridge({ devices, activity, claude, transcript, approvals, page }) {
   const state = () => {
     const screen = claude.screen();
     const text = transcript();
@@ -69,11 +70,23 @@ export function createBridge({ devices, claude, transcript, approvals, page }) {
     'GET /': () => ({ type: 'text/html; charset=utf-8', body: page, headers: PAGE_HEADERS }),
     'GET /api/state': () => state(),
     'GET /api/terminal': () => ({ text: claude.screen() }),
-    'POST /api/send': async body => { await claude.send(String(body.text ?? '').slice(0, 8000)); },
-    'POST /api/start': () => claude.start(),
-    'POST /api/kill': () => claude.stop(),
+    'POST /api/send': async body => {
+      const text = String(body.text ?? '').slice(0, 8000);
+      activity.add('message', { text: text.slice(0, 500) });
+      await claude.send(text);
+    },
+    'POST /api/start': () => {
+      activity.add('start');
+      return claude.start();
+    },
+    'POST /api/kill': () => {
+      activity.add('stop');
+      return claude.stop();
+    },
     'POST /api/decide': body => {
-      if (!approvals.decide(String(body.id ?? ''), String(body.decision ?? ''))) throw new BadRequest('no such request');
+      const [id, decision] = [String(body.id ?? ''), String(body.decision ?? '')];
+      if (!approvals.decide(id, decision)) throw new BadRequest('no such request');
+      activity.add('answer', { id, decision });
     },
   };
 
@@ -85,8 +98,13 @@ export function createBridge({ devices, claude, transcript, approvals, page }) {
     const url = (req.url ?? '').split('?')[0];
     const pairing = /^\/pair\/([\w-]{1,64})$/.exec(url);
     if (pairing && req.method === 'GET') {
-      const key = devices.pair(pairing[1], deviceLabel(req.headers['user-agent']));
-      if (!key) return send(403, SPENT, 'text/plain; charset=utf-8');
+      const label = deviceLabel(req.headers['user-agent']);
+      const key = devices.pair(pairing[1], label);
+      if (!key) {
+        activity.add('pair refused', { from: req.headers['cf-connecting-ip'] ?? req.socket.remoteAddress });
+        return send(403, SPENT, 'text/plain; charset=utf-8');
+      }
+      activity.add('paired', { label });
       res.writeHead(303, {
         ...HEADERS,
         Location: '/',

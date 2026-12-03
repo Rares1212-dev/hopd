@@ -7,6 +7,7 @@ import { claudeSession } from './claude.js';
 import { createBridge } from './bridge.js';
 import { approvals } from './approvals.js';
 import { devices } from './devices.js';
+import { activityLog } from './activity.js';
 import { transcriptFile } from './transcript.js';
 
 const HOOK = fileURLToPath(new URL('../bin/hopd-hook.js', import.meta.url));
@@ -35,6 +36,7 @@ export async function serve({ project, id, port = 8787, home = path.join(os.home
   });
   const server = createBridge({
     devices: devices(home),
+    activity: activityLog(home),
     claude,
     approvals: approvals(home),
     page: fs.readFileSync(PAGE, 'utf8'),

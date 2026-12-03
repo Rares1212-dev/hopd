@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { decide, quickDecision } from '../src/hook.js';
 import { approvals } from '../src/approvals.js';
+import { activityLog, describe } from '../src/activity.js';
 import { tempDir } from './helpers.js';
 
 const HOOK = fileURLToPath(new URL('../bin/hopd-hook.js', import.meta.url));
@@ -59,6 +60,8 @@ test('waits for the phone and follows its answer', async () => {
   const [no] = await Promise.all([decide(event(project, 'Bash', { command: 'rm -rf /' }), { home, poll: 20 }), answer('deny')]);
   assert.equal(no[0], 'deny');
   assert.deepEqual(phone.pending(), [], 'answered requests are cleaned up');
+  const log = activityLog(home).recent().map(describe).map(l => l.slice(18));
+  assert.deepEqual(log, ['Claude asked to use Bash: npm test', 'Bash allowed (phone)', 'Claude asked to use Bash: rm -rf /', 'Bash denied (phone)']);
 });
 
 test('no answer in time means no', async () => {
