@@ -10,10 +10,24 @@ const SAFE = new Set(['Read', 'Glob', 'Grep', 'LS', 'TodoWrite', 'NotebookRead']
 const EDITS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
 const KILLED_REASON = 'The hopd stop switch is on. Stop and wait for the user.';
 
+// Where a path really points, following symlinks in the part that already exists.
+function realPath(file) {
+  let existing = file;
+  while (!fs.existsSync(existing) && path.dirname(existing) !== existing) existing = path.dirname(existing);
+  return path.join(fs.realpathSync(existing), path.relative(existing, file));
+}
+
 const inside = (file, root) => {
-  const real = fs.realpathSync(root);
-  const rel = path.relative(real, path.resolve(real, file));
+  const rel = path.relative(fs.realpathSync(root), realPath(path.resolve(root, file)));
   return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel);
+};
+
+// Files that hold secrets, or that Claude Code, git or MCP would run or obey later: changing them
+// could switch this hook off or run code without asking, so they always need a yes.
+const guarded = file => {
+  const parts = file.split(/[\\/]/);
+  const name = parts.at(-1);
+  return parts.includes('.claude') || parts.includes('.git') || name.startsWith('.env') || name === '.mcp.json';
 };
 
 export function quickDecision(event, killed) {
@@ -23,9 +37,7 @@ export function quickDecision(event, killed) {
   if (SAFE.has(tool)) return ['allow', 'read-only'];
   if (EDITS.has(tool)) {
     const file = input.file_path || input.notebook_path || '';
-    if (file && inside(file, event.cwd || process.cwd()) && !path.basename(file).startsWith('.env')) {
-      return ['allow', 'edit inside the project'];
-    }
+    if (file && !guarded(file) && inside(file, event.cwd || process.cwd())) return ['allow', 'edit inside the project'];
   }
   return null;
 }

@@ -30,10 +30,18 @@ test('reading and editing inside the project need no answer', () => {
 
 test('edits outside the project, to .env, and everything else ask the phone', () => {
   const { project } = setup();
+  // A symlink inside the project that leads out of it.
+  const outside = path.join(project, '..', 'outside');
+  fs.mkdirSync(outside);
+  fs.symlinkSync(outside, path.join(project, 'escape'), 'junction');
   for (const e of [
     event(project, 'Edit', { file_path: path.join(project, '..', 'other', 'a.js') }),
     event(project, 'Write', { file_path: path.join(project, '.env') }),
     event(project, 'Write', { file_path: path.join(project, 'api', '.env.local') }),
+    event(project, 'Write', { file_path: path.join(project, '.claude', 'settings.json') }),
+    event(project, 'Edit', { file_path: path.join(project, '.git', 'hooks', 'pre-commit') }),
+    event(project, 'Write', { file_path: path.join(project, '.mcp.json') }),
+    event(project, 'Write', { file_path: path.join(project, 'escape', 'passwd') }),
     event(project, 'Write', { file_path: project }),
     event(project, 'Bash', { command: 'ls' }),
     event(project, 'WebFetch', { url: 'https://example.com' }),
