@@ -29,10 +29,14 @@ export function awayRecord(config, id) {
   try { return JSON.parse(fs.readFileSync(awayFile(config, id), 'utf8')); } catch { return null; }
 }
 
+export function setAway(config, id, record) {
+  fs.mkdirSync(awayDir(config), { recursive: true });
+  fs.writeFileSync(awayFile(config, id), JSON.stringify(record, null, 2));
+}
+
 export function park(config, slug, id, where) {
   const file = transcript(config, slug, id);
-  fs.mkdirSync(awayDir(config), { recursive: true });
-  fs.writeFileSync(awayFile(config, id), JSON.stringify({ ...where, slug, movedAt: new Date().toISOString() }, null, 2));
+  setAway(config, id, { ...where, slug, movedAt: new Date().toISOString() });
   fs.renameSync(file, `${file}.away`);
 }
 

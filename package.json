@@ -4,8 +4,17 @@
   "description": "Move a live Claude Code session to your own server and drive it from your phone.",
   "type": "module",
   "private": true,
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "test": "node --test \"test/**/*.test.js\""
-  }
+  },
+  "bin": {
+    "hopd": "bin/hopd.js"
+  },
+  "files": [
+    "bin",
+    "src"
+  ]
 }
