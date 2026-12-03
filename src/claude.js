@@ -1,0 +1,72 @@
+// Claude Code running in a tmux session on the server, so it outlives any connection.
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { check } from './transport.js';
+
+const PROMPT = '❯';
+
+// `killed` is a flag file: while it exists the approval hook denies every tool call.
+export function claudeSession({ project, id, killed, name = 'hopd-claude', command = 'claude', settings = null }) {
+  const tmux = (...args) => spawnSync('tmux', args, { encoding: 'utf8' });
+  const running = () => tmux('has-session', '-t', name).status === 0;
+  const screen = () => (running() ? tmux('capture-pane', '-p', '-t', name).stdout : '');
+  const lastPrompt = () => screen().split('\n').filter(l => l.trimStart().startsWith(PROMPT)).pop() ?? '';
+
+  async function start() {
+    if (running()) return;
+    fs.rmSync(killed, { force: true });
+    const args = ['--resume', id, ...(settings ? ['--settings', settings] : [])];
+    check(tmux('new-session', '-d', '-s', name, '-x', '120', '-y', '40', '-c', project, command, ...args), 'tmux new-session');
+    for (let i = 0; i < 60 && !screen().includes(PROMPT); i++) await sleep(500);
+  }
+
+  async function send(text) {
+    const line = text.replace(/\s*\n\s*/g, ' ').trim();
+    if (!line) return;
+    await start();
+    check(tmux('send-keys', '-t', name, '-l', line), 'tmux send-keys');
+    await sleep(400);
+    // The TUI sometimes drops an Enter that arrives right after a paste; retry until the prompt clears.
+    const probe = line.slice(0, 40);
+    for (let i = 0; i < 5; i++) {
+      tmux('send-keys', '-t', name, 'Enter');
+      await sleep(800);
+      if (!lastPrompt().includes(probe)) return;
+    }
+  }
+
+  function stop() {
+    fs.mkdirSync(path.dirname(killed), { recursive: true });
+    fs.writeFileSync(killed, '');
+    if (!running()) return;
+    const root = Number(tmux('display-message', '-p', '-t', name, '#{pane_pid}').stdout.trim());
+    const tree = root ? descendants(root) : [];
+    tmux('kill-session', '-t', name);
+    // Children first, so nothing is left to respawn them.
+    for (const pid of tree) { try { process.kill(pid, 'SIGKILL'); } catch { /* already gone */ } }
+  }
+
+  return {
+    running, screen, start, send, stop,
+    busy: () => /esc to interrupt/i.test(screen()),
+    killed: () => fs.existsSync(killed),
+  };
+}
+
+function descendants(pid) {
+  const children = new Map();
+  for (const line of spawnSync('ps', ['-eo', 'pid=,ppid='], { encoding: 'utf8' }).stdout.split('\n')) {
+    const [child, parent] = line.trim().split(/\s+/).map(Number);
+    if (!child) continue;
+    if (!children.has(parent)) children.set(parent, []);
+    children.get(parent).push(child);
+  }
+  const found = [];
+  const stack = [pid];
+  while (stack.length) {
+    for (const c of children.get(stack.pop()) ?? []) { found.push(c); stack.push(c); }
+  }
+  return found.reverse();
+}
