@@ -38,12 +38,21 @@ test('installs hopd on the server and starts the phone link', { skip: !hasTmux &
     assert.ok(fs.existsSync(path.join(home, '.hopd', 'app', 'bin', 'hopd.js')));
     assert.ok(!fs.existsSync(path.join(home, '.hopd', 'app', 'test')), 'only what runs is installed');
 
+    const paired = await fetch(link.local, { redirect: 'manual' });
+    assert.equal(paired.status, 303, 'the link pairs this phone');
+    const headers = { cookie: paired.headers.get('set-cookie').split(';')[0] };
+    assert.equal((await fetch(link.local, { redirect: 'manual' })).status, 403, 'and only this one');
+    const origin = new URL(link.local).origin;
     let state;
     for (let i = 0; i < 40 && !state?.running; i++) {
-      state = await (await fetch(`${link.local}api/state`)).json();
+      state = await (await fetch(`${origin}/api/state`, { headers })).json();
       if (!state.running) await sleep(250);
     }
     assert.equal(state.running, true, 'Claude runs on the server');
+
+    assert.match(run(['phones', '--list']), /^[0-9a-f]{6} {2}browser /);
+    assert.equal(run(['phones', '--revoke', 'all']).trim(), 'all phones removed');
+    assert.equal((await fetch(`${origin}/api/state`, { headers })).status, 404, 'revoked from the laptop');
 
     // Installing again swaps the app in place while it runs.
     launch(server, { id: ID, dir, port });

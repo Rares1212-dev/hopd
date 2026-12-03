@@ -21,10 +21,14 @@ export function launch(transport, { id, dir, port = 8787 }) {
   }
   transport.run(['install_app', remote]);
   const how = transport.run(['start_services', id, dir, String(port)]).trim();
-  const [token, tunnel] = transport.run(['link', String(port)]).split('\n').map(s => s.trim());
+  return { how, ...pairingLink(transport.run(['link', String(port)]), port) };
+}
+
+// The output of remote.sh `link`: a one-time code, then the tunnel address if there is one.
+export function pairingLink(output, port) {
+  const [code, tunnel] = output.split('\n').map(s => s.trim());
   return {
-    how,
-    url: tunnel ? `${tunnel}/${token}/` : null,
-    local: `http://127.0.0.1:${port}/${token}/`,
+    url: tunnel ? `${tunnel}/pair/${code}` : null,
+    local: `http://127.0.0.1:${port}/pair/${code}`,
   };
 }

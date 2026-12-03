@@ -4,10 +4,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { move, back, undo, HopdError } from '../src/session.js';
-import { sshTransport } from '../src/transport.js';
+import { sshTransport, CommandError } from '../src/transport.js';
 import { slugOf } from '../src/paths.js';
 import { serve } from '../src/serve.js';
-import { launch } from '../src/launch.js';
+import { launch, pairingLink } from '../src/launch.js';
+import { devices } from '../src/devices.js';
 import { qrText } from '../src/qr.js';
 
 const USAGE = `usage:
@@ -15,6 +16,7 @@ const USAGE = `usage:
   hopd back [session] [--dry-run] [--force] [--keep-env]
   hopd undo [--force]
   hopd status
+  hopd phone [--list | --revoke <id|all>]   pair another phone, or manage the paired ones
 
 on the server:
   hopd serve <session> --project /path [--port 8787]`;
@@ -39,6 +41,29 @@ function latestSession(project) {
 }
 
 const size = bytes => (bytes < 1e6 ? `${Math.ceil(bytes / 1e3)} KB` : `${(bytes / 1e6).toFixed(1)} MB`);
+
+function printLink(link) {
+  if (!link.url) {
+    return console.log(`No tunnel (cloudflared) on the server; reach the phone page through your own tunnel at ${link.local}`);
+  }
+  console.log(`Open this on your phone:\n\n  ${link.url}\n\n${qrText(link.url)}\n`);
+  console.log('The link works once, for the first phone that opens it, and expires in 15 minutes.');
+}
+
+const when = ms => new Date(ms).toISOString().slice(0, 16).replace('T', ' ');
+
+// Runs on the server: the phones paired with this machine's hopd serve.
+function phonesHere(opts) {
+  const store = devices(path.join(os.homedir(), '.hopd'));
+  if (opts.new) return console.log(store.newCode());
+  if (opts.revoke) {
+    if (!store.revoke(opts.revoke)) throw new HopdError(`no paired phone "${opts.revoke}"`);
+    return console.log(opts.revoke === 'all' ? 'all phones removed' : `phone ${opts.revoke} removed`);
+  }
+  const list = store.list();
+  if (!list.length) return console.log('no phone is paired');
+  for (const d of list) console.log(`${d.id}  ${d.label.padEnd(8)}  paired ${when(d.paired)}  last seen ${when(d.seen)}`);
+}
 
 function printPlan({ send, remove }, there) {
   const show = (verb, list) => {
@@ -66,6 +91,10 @@ async function main(argv) {
       'dry-run': { type: 'boolean', default: false },
       'keep-env': { type: 'boolean', default: false },
       'no-start': { type: 'boolean', default: false },
+      list: { type: 'boolean', default: false },
+      revoke: { type: 'string' },
+      new: { type: 'boolean', default: false },
+      here: { type: 'boolean', default: false },
       help: { type: 'boolean', short: 'h' },
     },
   });
@@ -83,18 +112,29 @@ async function main(argv) {
     if (dryRun) return printPlan(r, 'on the server');
     console.log(`moved ${id} to ${host}:${dir}: sent ${r.send.length} files (${size(r.bytes)}), deleted ${r.remove.length} there`);
     if (opts['no-start']) return;
-    const link = launch(transport, { id, dir, port: Number(opts.port) });
-    if (!link.url) {
-      return console.log(`Claude is running on the server. No tunnel (cloudflared) found; reach the phone page through your own tunnel at ${link.local}`);
-    }
-    console.log(`\nClaude is running on the server. Open this on your phone:\n\n  ${link.url}\n\n${qrText(link.url)}`);
-    return console.log('Anyone with this link can talk to your Claude. Keep it private.');
+    console.log('\nClaude is running on the server.');
+    return printLink(launch(transport, { id, dir, port: Number(opts.port) }));
   }
 
-  if (command === 'back') {
+  const awaySession = () => {
     const away = awaySessions();
     const rec = session ? away.find(a => a.id === session) : away.length === 1 ? away[0] : null;
     if (!rec) throw new HopdError(away.length ? 'several sessions are away; name one (see "hopd status")' : 'no session is away');
+    return rec;
+  };
+
+  if (command === 'phone') {
+    if (opts.here) return phonesHere(opts);
+    const rec = awaySession();
+    const transport = sshTransport(rec.host, rec.key);
+    if (opts.list || opts.revoke) {
+      return process.stdout.write(transport.run(['phones', ...(opts.revoke ? ['--revoke', opts.revoke] : ['--list'])]));
+    }
+    return printLink(pairingLink(transport.run(['link', opts.port]), opts.port));
+  }
+
+  if (command === 'back') {
+    const rec = awaySession();
     const r = back({ id: rec.id, transport: sshTransport(rec.host, rec.key), configDir, backups, force: opts.force, keepEnv: opts['keep-env'], dryRun });
     if (dryRun) return printPlan(r, 'here');
     return console.log(`back in ${rec.project}: ${r.send.length} files updated, ${r.remove.length} deleted. "hopd undo" restores the previous state.`);
@@ -128,7 +168,7 @@ async function main(argv) {
 try {
   await main(process.argv.slice(2));
 } catch (e) {
-  const known = e instanceof HopdError || e.code?.startsWith?.('ERR_PARSE_ARGS');
+  const known = e instanceof HopdError || e instanceof CommandError || e.code?.startsWith?.('ERR_PARSE_ARGS');
   console.error(known ? `hopd: ${e.message}` : e);
   process.exit(1);
 }

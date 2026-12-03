@@ -158,8 +158,9 @@ start_services() {
   find_bin claude >/dev/null || { echo "Claude Code is not installed on the server" >&2; exit 3; }
   stop_services
   mkdir -p "$HOME/.hopd"
-  # A fresh move starts fresh: forget an old STOP from the phone.
-  rm -f "$HOME/.hopd/tunnel.log" "$HOME/.hopd/run-tunnel" "$HOME/.hopd/killed"
+  # A fresh move starts fresh: forget an old STOP from the phone and the phones paired before.
+  # Quick tunnels get a new address each time, so those phones couldn't reach this one anyway.
+  rm -f "$HOME/.hopd/tunnel.log" "$HOME/.hopd/run-tunnel" "$HOME/.hopd/killed" "$HOME/.hopd/devices.json"
   # Small launchers keep the quoting in bash instead of systemd's own syntax. They carry HOME and
   # PATH because systemd and an already running tmux server would hand them their own.
   printf '#!/usr/bin/env bash\nexport HOME=%q PATH=%q\nexec %q %q serve %q --project %q --port %q --name %q\n' \
@@ -185,11 +186,13 @@ start_services() {
   fi
 }
 
-# link <port>: once hopd serve answers, its secret and the tunnel's public address (empty without a tunnel).
+# link <port>: once hopd serve answers, a one-time pairing code and the tunnel's public address
+# (empty without a tunnel).
 link() {
-  local i url=''
+  local i url='' node
+  node=$(find_bin node)
   for i in $(seq 60); do
-    if [ -s "$HOME/.hopd/token" ] && (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; then break; fi
+    if (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; then break; fi
     if [ "$i" = 60 ]; then echo "hopd serve did not start; see ~/.hopd" >&2; exit 4; fi
     sleep 0.5
   done
@@ -200,13 +203,21 @@ link() {
       sleep 0.5
     done
   fi
-  cat "$HOME/.hopd/token"
-  printf '\n%s\n' "$url"
+  "$node" "$HOME/.hopd/app/bin/hopd.js" phone --here --new
+  printf '%s
+' "$url"
+}
+
+# phones [--list | --revoke <id|all>]: the paired phones, managed from the laptop.
+phones() {
+  local node
+  node=$(find_bin node)
+  "$node" "$HOME/.hopd/app/bin/hopd.js" phone --here "$@"
 }
 
 command=$1
 shift
 case $command in
-  survey | apply | pack | wipe_env | cleanup | install_app | start_services | stop_services | link) "$command" "$@" ;;
+  survey | apply | pack | wipe_env | cleanup | install_app | start_services | stop_services | link | phones) "$command" "$@" ;;
   *) echo "unknown command: $command" >&2; exit 2 ;;
 esac

@@ -7,11 +7,14 @@ export const SCRIPT = fs.readFileSync(new URL('./remote.sh', import.meta.url), '
 
 const quote = s => `'${String(s).replace(/'/g, `'\\''`)}'`;
 
+// A command that ran and failed; its message is meant for the user, not a stack trace.
+export class CommandError extends Error {}
+
 export function check(result, what) {
   if (result.error) throw result.error;
   if (result.status !== 0) {
     const detail = (result.stderr || '').toString().trim().split('\n').slice(-3).join('\n');
-    throw new Error(`${what} failed (exit ${result.status})${detail ? `:\n${detail}` : ''}`);
+    throw new CommandError(`${what} failed (exit ${result.status})${detail ? `:\n${detail}` : ''}`);
   }
   return result;
 }

@@ -1,7 +1,8 @@
-// The phone's way in: a small HTTP API under a secret path, bound to localhost and reached through a tunnel.
+// The phone's way in: a small HTTP API bound to localhost and reached through a tunnel.
+// Only paired phones get in; see devices.js.
 import http from 'node:http';
-import { timingSafeEqual } from 'node:crypto';
 import { parseMessages, signInPrompt } from './transcript.js';
+import { deviceLabel } from './devices.js';
 
 const MAX_BODY = 16_000;
 const HEADERS = {
@@ -15,12 +16,18 @@ const PAGE_HEADERS = {
   'Content-Security-Policy': "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
 };
 
+const COOKIE = 'hopd';
+const NOT_PAIRED = 'This phone is not paired. Run "hopd phone" on your laptop and open the new link.';
+const SPENT = 'This link was already used or has expired. Run "hopd phone" on your laptop for a new one.';
+
 class BadRequest extends Error {}
 
-const sameToken = (a, b) => {
-  const x = Buffer.from(a);
-  const y = Buffer.from(b);
-  return x.length === y.length && timingSafeEqual(x, y);
+const cookie = (req, name) => {
+  for (const part of (req.headers.cookie ?? '').split(';')) {
+    const [k, ...v] = part.trim().split('=');
+    if (k === name) return v.join('=');
+  }
+  return '';
 };
 
 function readJson(req) {
@@ -42,9 +49,9 @@ function readJson(req) {
 
 /**
  * claude: the session from claude.js. transcript: () => the transcript text or null.
- * approvals: { pending(), decide(id, decision) }. page: the phone page's HTML.
+ * approvals: { pending(), decide(id, decision) }. devices: from devices.js. page: the phone page's HTML.
  */
-export function createBridge({ token, claude, transcript, approvals, page }) {
+export function createBridge({ devices, claude, transcript, approvals, page }) {
   const state = () => {
     const screen = claude.screen();
     const text = transcript();
@@ -75,8 +82,22 @@ export function createBridge({ token, claude, transcript, approvals, page }) {
       res.writeHead(code, { ...HEADERS, ...extra, 'Content-Type': type });
       res.end(typeof body === 'string' ? body : JSON.stringify(body));
     };
-    const [secret = '', ...rest] = (req.url ?? '').split('?')[0].replace(/^\/+/, '').split('/');
-    const handler = sameToken(secret, token) && routes[`${req.method} /${rest.join('/')}`];
+    const url = (req.url ?? '').split('?')[0];
+    const pairing = /^\/pair\/([\w-]{1,64})$/.exec(url);
+    if (pairing && req.method === 'GET') {
+      const key = devices.pair(pairing[1], deviceLabel(req.headers['user-agent']));
+      if (!key) return send(403, SPENT, 'text/plain; charset=utf-8');
+      res.writeHead(303, {
+        ...HEADERS,
+        Location: '/',
+        'Set-Cookie': `${COOKIE}=${key}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${60 * 60 * 24 * 30}`,
+      });
+      return res.end();
+    }
+    if (!devices.check(cookie(req, COOKIE))) {
+      return url === '/' ? send(403, NOT_PAIRED, 'text/plain; charset=utf-8') : send(404, 'not found', 'text/plain');
+    }
+    const handler = routes[`${req.method} ${url}`];
     if (!handler) return send(404, 'not found', 'text/plain');
     try {
       const result = await handler(req.method === 'POST' ? await readJson(req) : {});

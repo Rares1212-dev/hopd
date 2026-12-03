@@ -7,6 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { serve } from '../src/serve.js';
 import { slugOf } from '../src/paths.js';
+import { devices } from '../src/devices.js';
 import { tempDir } from './helpers.js';
 
 const ID = '0f8fad5b-d9cb-469f-a165-70867728950e';
@@ -25,30 +26,32 @@ test('serves the phone and drives Claude', { skip: !hasTmux && 'needs tmux' }, a
   fs.writeFileSync(transcript, JSON.stringify({ type: 'assistant', message: { content: 'ready when you are' } }) + '\n');
 
   const server = await serve({ project, id: ID, port: 0, home, configDir, command: fake, name: `hopd-serve-test-${process.pid}` });
-  const token = fs.readFileSync(path.join(home, 'token'), 'utf8');
-  const base = `http://127.0.0.1:${server.address().port}/${token}`;
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const paired = await fetch(`${base}/pair/${devices(home).newCode()}`, { redirect: 'manual' });
+  const headers = { cookie: paired.headers.get('set-cookie').split(';')[0] };
+  const get = async p => (await fetch(base + p, { headers })).json();
+  const post = p => fetch(base + p, { method: 'POST', body: '{}', headers });
   try {
-    assert.equal(fs.statSync(path.join(home, 'token')).mode & 0o077, 0, 'token is private');
     const settings = JSON.parse(fs.readFileSync(path.join(home, 'settings.json'), 'utf8'));
     assert.match(settings.hooks.PreToolUse[0].hooks[0].command, /hopd-hook\.js"$/);
 
-    const state = await (await fetch(`${base}/api/state`)).json();
+    const state = await get('/api/state');
     assert.equal(state.running, true, 'Claude starts with the server');
     assert.deepEqual(state.messages.map(m => m.text), ['ready when you are']);
 
-    await fetch(`${base}/api/send`, { method: 'POST', body: JSON.stringify({ text: 'hello' }) });
+    await fetch(`${base}/api/send`, { method: 'POST', body: JSON.stringify({ text: 'hello' }), headers });
     await sleep(300);
-    assert.match((await (await fetch(`${base}/api/terminal`)).json()).text, /got: hello/);
+    assert.match((await get('/api/terminal')).text, /got: hello/);
 
-    await fetch(`${base}/api/kill`, { method: 'POST', body: '{}' });
-    const stopped = await (await fetch(`${base}/api/state`)).json();
+    await post('/api/kill');
+    const stopped = await get('/api/state');
     assert.equal(stopped.running, false);
     assert.equal(stopped.killed, true);
 
-    await fetch(`${base}/api/start`, { method: 'POST', body: '{}' });
-    assert.equal((await (await fetch(`${base}/api/state`)).json()).running, true);
+    await post('/api/start');
+    assert.equal((await get('/api/state')).running, true);
   } finally {
-    await fetch(`${base}/api/kill`, { method: 'POST', body: '{}' });
+    await post('/api/kill');
     server.close();
   }
 });

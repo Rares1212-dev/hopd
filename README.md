@@ -16,13 +16,15 @@ hopd move --to you@your-server:/home/you/my-app
 - Sends the project, the conversation and its memory. Only files that changed since the last move travel.
 - Rewrites every path in the conversation for the server, so Claude finds its files there.
 - Parks the session on your laptop so you can't continue it in two places by accident.
-- Starts Claude on the server and prints a private link and QR code for your phone.
+- Starts Claude on the server and prints a link and QR code that pairs your phone.
 
 ## From your phone
 
 The phone page shows the conversation and lets you write to Claude. Claude works on its own, but before it runs a command, edits a file outside the project or touches `.env`, it asks, and your phone shows **Yes** and **No**. Reading files and editing inside the project need no answer. No answer in 9 minutes counts as no.
 
 **STOP** cancels whatever Claude is doing and keeps it stopped until you start it again.
+
+The link works once: the first phone that opens it is paired and keeps its own key, and the link is spent. It also expires after 15 minutes. `hopd phone` gives a new link for another phone, `hopd phone --list` shows the paired ones and `hopd phone --revoke <id|all>` locks one out. Each move starts with no phones paired.
 
 On the server Claude runs as a `systemd --user` service, so it survives you logging out and the server rebooting (tmux if systemd isn't available). The link goes through a [Cloudflare quick tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/do-more-with-tunnels/trycloudflare/) when `cloudflared` is installed on the server; without it, put your own tunnel in front of `127.0.0.1:8787`. `--no-start` skips all of this.
 
@@ -85,7 +87,7 @@ Both sides keep backups of whatever they overwrite: `~/.hopd/backups` on each ma
 
 If the connection drops halfway, run the same command again. Nothing is left half applied.
 
-The phone link contains a long random secret; anyone who has the link can talk to your Claude, so keep it private.
+Only paired phones reach Claude; a link that leaks after you opened it is useless.
 
 What it can't protect: anyone who controls your server can read the project and use your Claude login there. Use a server only you have access to.
 
