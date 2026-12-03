@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { rewritePaths, rewriteSlug, slugOf, leftoverWindowsPaths } from '../src/paths.js';
+import { rewritePaths, rewriteSlug, slugOf } from '../src/paths.js';
 
 const WIN = 'C:\\Users\\Ana\\Desktop\\my app';
 const LINUX = '/home/ubuntu/projects/my-app';
@@ -66,7 +66,7 @@ test('round trip Windows -> Linux -> Windows restores every path', () => {
   assert.equal(p.a, `${WIN}\\src\\deep\\file name.ts`);
   assert.equal(p.b, `${WIN}\\README.md`); // forward-slash spelling comes back canonical
   assert.equal(p.c, WIN);
-  assert.equal(leftoverWindowsPaths(there), 0);
+  assert.ok(!there.includes('Users'));
 });
 
 test('Linux to Linux keeps forward slashes', () => {

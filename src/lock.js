@@ -12,7 +12,6 @@ const isAlive = pid => {
   try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; }
 };
 
-// PID of a running Claude Code process that has this session open, or null.
 export function livePid(config, id) {
   const dir = path.join(config, 'sessions');
   if (!fs.existsSync(dir)) return null;

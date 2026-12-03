@@ -7,9 +7,8 @@ const escapeRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 // Claude Code names a project's folder by replacing every non-alphanumeric char with '-'.
 export const slugOf = p => p.replace(/[^A-Za-z0-9]/g, '-');
 
-export const isWindowsPath = p => /^[A-Za-z]:[\\/]/.test(p);
+const isWindowsPath = p => /^[A-Za-z]:[\\/]/.test(p);
 
-// The spellings a path can have inside a transcript, each with its separator.
 function spellings(abs) {
   if (!isWindowsPath(abs)) return [{ prefix: abs.replace(/\/+$/, ''), sep: '/' }];
   const parts = abs.replace(/[\\/]+$/, '').split(/[\\/]/);
@@ -22,7 +21,6 @@ function spellings(abs) {
   ];
 }
 
-// How a path is written into the transcript on the target machine.
 function render(base, segments) {
   if (isWindowsPath(base)) {
     const root = base.replace(/[\\/]+$/, '').split(/[\\/]/).join(BS + BS);
@@ -31,11 +29,7 @@ function render(base, segments) {
   return [base.replace(/\/+$/, ''), ...segments].join('/');
 }
 
-/**
- * Replace every occurrence of each `from` path (and anything below it) with `to`.
- * Mappings are applied longest-first so nested folders win over their parents.
- * Returns the new text and how many paths were rewritten.
- */
+// Longest mapping first, so a nested folder wins over its parent.
 export function rewritePaths(text, mappings) {
   let count = 0;
   const ordered = [...mappings].sort((a, b) => b.from.length - a.from.length);
@@ -58,6 +52,3 @@ export function rewriteSlug(text, fromProject, toProject) {
   const parts = text.split(from);
   return { text: parts.join(slugOf(toProject)), count: parts.length - 1 };
 }
-
-// Windows user paths still left after rewriting (useful as a sanity number).
-export const leftoverWindowsPaths = text => (text.match(/[A-Za-z]:(?:\\\\|\/)Users/g) || []).length;

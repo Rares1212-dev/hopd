@@ -73,7 +73,7 @@ export function removeFiles(root, files) {
   }
 }
 
-// Make `to` hold exactly the files listed from `from` (within what `filter` manages).
+// Files the filter excludes are never deleted on the receiving side.
 export function mirror(from, to, filter) {
   const incoming = listFiles(from, filter);
   const stale = staleFiles(listFiles(to, filter), incoming);

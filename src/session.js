@@ -191,7 +191,7 @@ function saveBackup({ backups, configDir, id, project, slug, conf, away }) {
   return dir;
 }
 
-export function latestBackup(backups) {
+function latestBackup(backups) {
   const all = fs.existsSync(backups) ? fs.readdirSync(backups).filter(n => !n.endsWith('.undone') && fs.existsSync(path.join(backups, n, 'backup.json'))).sort() : [];
   return all.length ? path.join(backups, all[all.length - 1]) : null;
 }
