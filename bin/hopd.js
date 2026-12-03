@@ -6,12 +6,16 @@ import { parseArgs } from 'node:util';
 import { move, back, undo, HopdError } from '../src/session.js';
 import { sshTransport } from '../src/transport.js';
 import { slugOf } from '../src/paths.js';
+import { serve } from '../src/serve.js';
 
 const USAGE = `usage:
   hopd move [session] --to user@host:/path [--key file] [--dry-run] [--force]
   hopd back [session] [--dry-run] [--force] [--keep-env]
   hopd undo [--force]
-  hopd status`;
+  hopd status
+
+on the server:
+  hopd serve <session> --project /path [--port 8787]`;
 
 const configDir = path.resolve(process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'));
 const backups = path.join(os.homedir(), '.hopd', 'backups');
@@ -46,13 +50,15 @@ function printPlan({ send, remove }, there) {
   show(`would delete ${there}`, remove);
 }
 
-function main(argv) {
+async function main(argv) {
   const { values: opts, positionals: [command, session] } = parseArgs({
     args: argv,
     allowPositionals: true,
     options: {
       to: { type: 'string' },
       key: { type: 'string' },
+      project: { type: 'string' },
+      port: { type: 'string', default: '8787' },
       force: { type: 'boolean', default: false },
       'dry-run': { type: 'boolean', default: false },
       'keep-env': { type: 'boolean', default: false },
@@ -97,11 +103,18 @@ function main(argv) {
     return;
   }
 
+  if (command === 'serve') {
+    if (!session || !opts.project) throw new HopdError('serve needs a session id and --project');
+    const port = Number(opts.port);
+    await serve({ project: path.resolve(opts.project), id: session, port });
+    return console.log(`hopd is serving ${session} on 127.0.0.1:${port}`);
+  }
+
   throw new HopdError(`unknown command "${command}"\n${USAGE}`);
 }
 
 try {
-  main(process.argv.slice(2));
+  await main(process.argv.slice(2));
 } catch (e) {
   const known = e instanceof HopdError || e.code?.startsWith?.('ERR_PARSE_ARGS');
   console.error(known ? `hopd: ${e.message}` : e);

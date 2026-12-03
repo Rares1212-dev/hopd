@@ -10,6 +10,11 @@ const HEADERS = {
   'Referrer-Policy': 'no-referrer',
 };
 
+// The page talks only to this server and can't be framed or load anything from elsewhere.
+const PAGE_HEADERS = {
+  'Content-Security-Policy': "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+};
+
 class BadRequest extends Error {}
 
 const sameToken = (a, b) => {
@@ -54,7 +59,7 @@ export function createBridge({ token, claude, transcript, approvals, page }) {
   };
 
   const routes = {
-    'GET /': () => ({ type: 'text/html; charset=utf-8', body: page }),
+    'GET /': () => ({ type: 'text/html; charset=utf-8', body: page, headers: PAGE_HEADERS }),
     'GET /api/state': () => state(),
     'GET /api/terminal': () => ({ text: claude.screen() }),
     'POST /api/send': async body => { await claude.send(String(body.text ?? '').slice(0, 8000)); },
@@ -66,8 +71,8 @@ export function createBridge({ token, claude, transcript, approvals, page }) {
   };
 
   return http.createServer(async (req, res) => {
-    const send = (code, body, type = 'application/json') => {
-      res.writeHead(code, { ...HEADERS, 'Content-Type': type });
+    const send = (code, body, type = 'application/json', extra = {}) => {
+      res.writeHead(code, { ...HEADERS, ...extra, 'Content-Type': type });
       res.end(typeof body === 'string' ? body : JSON.stringify(body));
     };
     const [secret = '', ...rest] = (req.url ?? '').split('?')[0].replace(/^\/+/, '').split('/');
@@ -75,7 +80,7 @@ export function createBridge({ token, claude, transcript, approvals, page }) {
     if (!handler) return send(404, 'not found', 'text/plain');
     try {
       const result = await handler(req.method === 'POST' ? await readJson(req) : {});
-      if (result?.type) return send(200, result.body, result.type);
+      if (result?.type) return send(200, result.body, result.type, result.headers);
       send(200, result ?? { ok: true });
     } catch (e) {
       send(e instanceof BadRequest ? 400 : 500, { error: e.message });

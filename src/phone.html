@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d1117">
+<title>Hopd</title>
+<style>
+  :root { --bg:#0d1117; --panel:#161b22; --line:#262c36; --text:#e6edf3; --dim:#8b949e;
+          --blue:#2f81f7; --green:#2ea043; --red:#da3633; --amber:#d29922; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--text);
+               font:16px/1.45 -apple-system, system-ui, "Segoe UI", Roboto, sans-serif; }
+  body { display:flex; flex-direction:column; overflow-x:hidden; }
+  header { display:flex; align-items:center; gap:10px; padding:12px 14px; border-bottom:1px solid var(--line);
+           padding-top:max(12px, env(safe-area-inset-top)); }
+  header h1 { font-size:17px; margin:0; flex:1; min-width:0; }
+  .dot { width:9px; height:9px; border-radius:50%; background:var(--dim); display:inline-block; margin-right:6px; }
+  .dot.idle { background:var(--green); } .dot.busy { background:var(--amber); animation:pulse 1s infinite; }
+  @keyframes pulse { 50% { opacity:.3; } }
+  #status { font-size:13px; color:var(--dim); }
+  button { font:inherit; border:0; border-radius:10px; cursor:pointer; }
+  #stop { background:var(--red); color:#fff; font-weight:700; padding:7px 12px; font-size:14px; }
+  #term-btn { background:var(--panel); color:var(--dim); padding:7px 10px; font-size:14px; }
+  main { flex:1; overflow-y:auto; overflow-x:hidden; padding:14px; }
+  .msg { max-width:86%; margin:8px 0; padding:10px 13px; border-radius:16px; white-space:pre-wrap; overflow-wrap:anywhere; }
+  .user { background:var(--blue); margin-left:auto; border-bottom-right-radius:4px; }
+  .assistant { background:var(--panel); border-bottom-left-radius:4px; }
+  .note { color:var(--dim); font-size:13px; text-align:center; margin:6px 0; }
+  .tool { overflow-wrap:anywhere; color:var(--dim); font:12px/1.4 ui-monospace, Menlo, monospace; margin:4px 0 4px 6px; }
+  .typing { display:inline-flex; gap:5px; padding:14px 16px; }
+  .typing i { width:7px; height:7px; border-radius:50%; background:var(--dim); animation:bounce 1.2s infinite; }
+  .typing i:nth-child(2) { animation-delay:.15s; } .typing i:nth-child(3) { animation-delay:.3s; }
+  @keyframes bounce { 0%,60%,100% { transform:translateY(0); opacity:.4; } 30% { transform:translateY(-5px); opacity:1; } }
+  #asks { padding:0 12px; }
+  .ask { background:var(--panel); border:1px solid var(--amber); border-radius:14px; padding:12px; margin:10px 0; }
+  .ask b { color:var(--amber); }
+  .ask pre { background:#0b0f14; padding:8px; border-radius:8px; overflow-x:auto; font-size:13px; margin:8px 0; white-space:pre-wrap; }
+  .row { display:flex; gap:10px; }
+  .row button { flex:1; padding:14px; font-size:18px; font-weight:700; color:#fff; }
+  .yes { background:var(--green); } .no { background:#30363d; }
+  footer { display:flex; gap:8px; padding:10px 12px; border-top:1px solid var(--line);
+           padding-bottom:max(10px, env(safe-area-inset-bottom)); }
+  textarea { flex:1; resize:none; height:48px; background:var(--panel); color:var(--text); border:1px solid var(--line);
+             border-radius:12px; padding:12px; font:inherit; }
+  #send { background:var(--blue); color:#fff; padding:0 18px; font-weight:700; }
+  #send:disabled { opacity:.4; }
+  #banner { display:none; text-align:center; padding:16px; }
+  #banner button { background:var(--green); color:#fff; padding:12px 22px; font-weight:700; }
+  #term { display:none; position:fixed; inset:0; background:#000; color:#c9d1d9; z-index:5; padding:12px;
+          font:11px/1.3 ui-monospace, Menlo, monospace; white-space:pre; overflow:auto; }
+  #term button { position:fixed; top:12px; right:12px; background:var(--panel); color:var(--text); padding:8px 12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>🦘 Hopd <div id="status"><span class="dot"></span>connecting…</div></h1>
+  <button id="term-btn">Terminal</button>
+  <button id="stop">STOP</button>
+</header>
+<main id="log"></main>
+<div id="banner"><p>Claude is stopped.</p><button id="start">Start Claude</button></div>
+<div id="signin"></div>
+<div id="asks"></div>
+<footer>
+  <textarea id="text" placeholder="Message Claude…" enterkeyhint="send"></textarea>
+  <button id="send">Send</button>
+</footer>
+<div id="term"><button id="term-close">Close</button><div id="term-text"></div></div>
+<script>
+const base = location.pathname.replace(/\/$/, "");
+const $ = id => document.getElementById(id);
+let lastCount = -1, lastSeen = -1, sending = false, outbox = null;
+
+async function api(path, body) {
+  const res = await fetch(base + path, body === undefined ? {} :
+    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  if (!res.ok) throw new Error(await res.text());
+  return res.json();
+}
+
+function el(tag, cls, text) {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function renderMessages(messages, thinking) {
+  if (outbox && messages.some(m => m.n > outbox.after && m.role === "user")) outbox = null;
+  const last = messages.length ? messages[messages.length - 1].n : -1;
+  const key = last + (outbox ? "+" : "") + (thinking ? "~" : "");
+  if (key === lastCount) return;
+  const log = $("log");
+  const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 80 || lastCount < 0;
+  log.replaceChildren(...messages.map(m => m.role === "tool" ? el("div", "tool", "› " + m.text)
+    : m.role === "note" ? el("div", "note", m.text) : el("div", "msg " + m.role, m.text)));
+  if (outbox) {
+    log.append(el("div", "msg user", outbox.text));
+    log.append(el("div", "note", "sending…"));
+  }
+  if (thinking || outbox) {
+    const dots = el("div", "msg assistant typing");
+    dots.append(el("i"), el("i"), el("i"));
+    log.append(dots);
+  }
+  lastCount = key;
+  if (atBottom) log.scrollTop = log.scrollHeight;
+}
+
+function renderAsks(asks) {
+  $("asks").replaceChildren(...asks.map(a => {
+    const card = el("div", "ask");
+    const title = el("div");
+    title.append(el("b", "", "Claude wants to use " + a.tool));
+    const detail = a.input.command || a.input.file_path || a.input.url || JSON.stringify(a.input, null, 1);
+    const row = el("div", "row");
+    const yes = el("button", "yes", "Yes"), no = el("button", "no", "No");
+    yes.onclick = () => decide(a.id, "allow", card);
+    no.onclick = () => decide(a.id, "deny", card);
+    row.append(no, yes);
+    card.append(title, el("pre", "", String(detail).slice(0, 1500)), row);
+    return card;
+  }));
+}
+
+let signInUrl = null;
+function renderSignIn(info) {
+  const box = $("signin");
+  if (!info) { box.replaceChildren(); signInUrl = null; return; }
+  if (info.url === signInUrl) return;
+  signInUrl = info.url;
+  const card = el("div", "ask");
+  const title = el("div"); title.append(el("b", "", "Connect " + info.service));
+  const open = el("a", "", "1. Sign in");
+  open.href = info.url; open.target = "_blank"; open.rel = "noopener noreferrer";
+  open.style.cssText = "display:block;margin:10px 0;padding:12px;border-radius:10px;background:var(--blue);color:#fff;text-align:center;font-weight:700;text-decoration:none";
+  const hint = el("div", "", "2. After signing in, the page will show an error. That is normal. Copy the address from the address bar and paste it here:");
+  hint.style.cssText = "font-size:14px;color:var(--dim)";
+  const input = el("textarea"); input.style.cssText = "width:100%;height:60px;margin:8px 0";
+  const done = el("button", "yes", "Connect");
+  done.style.cssText = "width:100%;padding:12px;color:#fff;font-weight:700";
+  done.onclick = async () => {
+    const text = input.value.trim();
+    if (!text) return;
+    done.disabled = true;
+    try { await api("/api/send", { text }); } catch (e) { alert(e.message); done.disabled = false; }
+  };
+  card.append(title, open, hint, input, done);
+  box.replaceChildren(card);
+}
+
+async function decide(id, decision, card) {
+  card.querySelectorAll("button").forEach(b => b.disabled = true);
+  try { await api("/api/decide", { id, decision }); } catch (e) { alert(e.message); }
+  refresh();
+}
+
+async function refresh() {
+  try {
+    const s = await api("/api/state");
+    const dot = s.running ? (s.busy ? "busy" : "idle") : "";
+    const label = !s.running ? (s.killed ? "stopped by you" : "not running") : s.busy ? "working…" : "ready";
+    $("status").innerHTML = `<span class="dot ${dot}"></span>`;
+    $("status").append(label);
+    $("banner").style.display = s.running ? "none" : "block";
+    $("send").disabled = sending;
+    if (!outbox) lastSeen = s.messages.length ? s.messages[s.messages.length - 1].n : -1;
+    renderMessages(s.messages, s.busy && s.pending.length === 0);
+    renderAsks(s.pending);
+    renderSignIn(s.signIn);
+  } catch (e) {
+    $("status").textContent = "offline";
+  }
+}
+
+async function sendMessage() {
+  const text = $("text").value.trim();
+  if (!text || sending) return;
+  sending = true; $("send").disabled = true;
+  outbox = { text, after: lastSeen };
+  $("text").value = "";
+  lastCount = -2; refresh();
+  try { await api("/api/send", { text }); }
+  catch (e) { outbox = null; $("text").value = text; alert("Not sent: " + e.message); }
+  sending = false; refresh();
+}
+$("send").onclick = sendMessage;
+$("text").addEventListener("keydown", e => {
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendMessage(); }
+});
+$("stop").onclick = async () => {
+  if (!confirm("Stop Claude now? Everything it is doing will be cancelled.")) return;
+  await api("/api/kill", {}); refresh();
+};
+$("start").onclick = async () => {
+  $("start").disabled = true; $("start").textContent = "Starting…";
+  try { await api("/api/start", {}); } catch (e) { alert(e.message); }
+  $("start").disabled = false; $("start").textContent = "Start Claude"; refresh();
+};
+$("term-btn").onclick = async () => {
+  const t = await api("/api/terminal");
+  $("term-text").textContent = t.text || "(no terminal)";
+  $("term").style.display = "block";
+};
+$("term-close").onclick = () => $("term").style.display = "none";
+
+refresh();
+setInterval(refresh, 2000);
+</script>
+</body>
+</html>

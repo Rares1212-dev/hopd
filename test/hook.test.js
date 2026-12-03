@@ -1,0 +1,96 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { decide, quickDecision } from '../src/hook.js';
+import { approvals } from '../src/approvals.js';
+import { tempDir } from './helpers.js';
+
+const HOOK = fileURLToPath(new URL('../bin/hopd-hook.js', import.meta.url));
+
+function setup() {
+  const root = tempDir('hopd-hook-');
+  const project = path.join(root, 'app');
+  fs.mkdirSync(project);
+  return { home: path.join(root, 'hopd'), project };
+}
+
+const event = (project, tool, input = {}) => ({ tool_name: tool, tool_input: input, cwd: project });
+
+test('reading and editing inside the project need no answer', () => {
+  const { project } = setup();
+  assert.equal(quickDecision(event(project, 'Read', { file_path: '/etc/passwd' }), false)[0], 'allow');
+  assert.equal(quickDecision(event(project, 'Edit', { file_path: path.join(project, 'src', 'a.js') }), false)[0], 'allow');
+  assert.equal(quickDecision(event(project, 'Write', { file_path: 'relative.txt' }), false)[0], 'allow');
+});
+
+test('edits outside the project, to .env, and everything else ask the phone', () => {
+  const { project } = setup();
+  for (const e of [
+    event(project, 'Edit', { file_path: path.join(project, '..', 'other', 'a.js') }),
+    event(project, 'Write', { file_path: path.join(project, '.env') }),
+    event(project, 'Write', { file_path: path.join(project, 'api', '.env.local') }),
+    event(project, 'Write', { file_path: project }),
+    event(project, 'Bash', { command: 'ls' }),
+    event(project, 'WebFetch', { url: 'https://example.com' }),
+  ]) assert.equal(quickDecision(e, false), null, JSON.stringify(e.tool_input));
+});
+
+test('the stop switch denies even reads', () => {
+  const { project } = setup();
+  assert.equal(quickDecision(event(project, 'Read'), true)[0], 'deny');
+});
+
+test('waits for the phone and follows its answer', async () => {
+  const { home, project } = setup();
+  const phone = approvals(home);
+  const answer = async decision => {
+    for (let i = 0; i < 50 && !phone.pending().length; i++) await sleep(20);
+    const [request] = phone.pending();
+    assert.equal(request.tool, 'Bash');
+    assert.ok(phone.decide(request.id, decision));
+  };
+
+  const [yes] = await Promise.all([decide(event(project, 'Bash', { command: 'npm test' }), { home, poll: 20 }), answer('allow')]);
+  assert.equal(yes[0], 'allow');
+  const [no] = await Promise.all([decide(event(project, 'Bash', { command: 'rm -rf /' }), { home, poll: 20 }), answer('deny')]);
+  assert.equal(no[0], 'deny');
+  assert.deepEqual(phone.pending(), [], 'answered requests are cleaned up');
+});
+
+test('no answer in time means no', async () => {
+  const { home, project } = setup();
+  const [decision] = await decide(event(project, 'Bash'), { home, wait: 100, poll: 20 });
+  assert.equal(decision, 'deny');
+  assert.deepEqual(approvals(home).pending(), []);
+});
+
+test('pressing stop while a request waits denies it', async () => {
+  const { home, project } = setup();
+  const waiting = decide(event(project, 'Bash'), { home, poll: 20 });
+  await sleep(60);
+  fs.writeFileSync(path.join(home, 'killed'), '');
+  assert.equal((await waiting)[0], 'deny');
+});
+
+function runHook(stdin, home) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [HOOK], { env: { ...process.env, HOPD_HOME: home } });
+    let out = '';
+    child.stdout.on('data', c => { out += c; });
+    child.on('error', reject);
+    child.on('close', () => resolve(JSON.parse(out).hookSpecificOutput));
+    child.stdin.end(stdin);
+  });
+}
+
+test('the hook speaks Claude Code\'s format and fails closed on garbage', async () => {
+  const { home, project } = setup();
+  const ok = await runHook(JSON.stringify(event(project, 'Read')), home);
+  assert.deepEqual(ok, { hookEventName: 'PreToolUse', permissionDecision: 'allow', permissionDecisionReason: 'read-only' });
+  const broken = await runHook('{not json', home);
+  assert.equal(broken.permissionDecision, 'deny');
+});

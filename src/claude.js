@@ -8,7 +8,7 @@ import { check } from './transport.js';
 const PROMPT = '❯';
 
 // `killed` is a flag file: while it exists the approval hook denies every tool call.
-export function claudeSession({ project, id, killed, name = 'hopd-claude', command = 'claude', settings = null }) {
+export function claudeSession({ project, id, killed, name = 'hopd-claude', command = 'claude', settings = null, path: searchPath = null }) {
   const tmux = (...args) => spawnSync('tmux', args, { encoding: 'utf8' });
   const running = () => tmux('has-session', '-t', name).status === 0;
   const screen = () => (running() ? tmux('capture-pane', '-p', '-t', name).stdout : '');
@@ -18,7 +18,8 @@ export function claudeSession({ project, id, killed, name = 'hopd-claude', comma
     if (running()) return;
     fs.rmSync(killed, { force: true });
     const args = ['--resume', id, ...(settings ? ['--settings', settings] : [])];
-    check(tmux('new-session', '-d', '-s', name, '-x', '120', '-y', '40', '-c', project, command, ...args), 'tmux new-session');
+    const env = searchPath ? ['-e', `PATH=${searchPath}`] : [];
+    check(tmux('new-session', '-d', '-s', name, '-x', '120', '-y', '40', '-c', project, ...env, command, ...args), 'tmux new-session');
     for (let i = 0; i < 60 && !screen().includes(PROMPT); i++) await sleep(500);
   }
 
