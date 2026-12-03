@@ -1,16 +1,16 @@
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { loadConfig } from '../src/config.js';
+import { tempDir } from './helpers.js';
 
 let root, project;
 const write = obj => fs.writeFileSync(path.join(project, 'hopd.json'), typeof obj === 'string' ? obj : JSON.stringify(obj));
 const dir = name => { const p = path.join(root, name); fs.mkdirSync(p, { recursive: true }); return p; };
 
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'hopd-config-'));
+  root = tempDir('hopd-config-');
   project = dir('app');
 });
 

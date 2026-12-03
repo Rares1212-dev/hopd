@@ -12,6 +12,7 @@ jobs:
           node-version: 24
       - run: npm ci --ignore-scripts
       - run: npm run lint
+      - run: shellcheck src/remote.sh
   test:
     strategy:
       fail-fast: false

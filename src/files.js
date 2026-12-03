@@ -13,8 +13,6 @@ export function makeFilter({ skip = new Set(), env = 'no' } = {}) {
   };
 }
 
-export const notNodeModules = rel => !rel.split('/').includes('node_modules');
-
 export function listFiles(root, filter = () => true) {
   const out = [];
   const walk = rel => {
@@ -50,11 +48,6 @@ export function copyFiles(from, to, list) {
   }
 }
 
-export function staleFiles(before, after) {
-  const keep = new Set(after);
-  return before.filter(f => !keep.has(f));
-}
-
 // Every folder above the given files, deepest first, so they can be removed once empty.
 export function parentDirs(files) {
   const dirs = new Set();
@@ -71,13 +64,4 @@ export function removeFiles(root, files) {
     const full = path.join(root, d);
     try { if (fs.readdirSync(full).length === 0) fs.rmdirSync(full); } catch { /* already gone */ }
   }
-}
-
-// Files the filter excludes are never deleted on the receiving side.
-export function mirror(from, to, filter) {
-  const incoming = listFiles(from, filter);
-  const stale = staleFiles(listFiles(to, filter), incoming);
-  removeFiles(to, stale);
-  copyFiles(from, to, incoming);
-  return { copied: incoming.length, removed: stale.length };
 }

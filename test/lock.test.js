@@ -1,16 +1,16 @@
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { livePid, awayRecord, park, unpark, divergedLocally } from '../src/lock.js';
+import { tempDir } from './helpers.js';
 
 const ID = '11111111-2222-3333-4444-555555555555';
 const SLUG = 'C--work-app';
 let config, file;
 
 beforeEach(() => {
-  config = fs.mkdtempSync(path.join(os.tmpdir(), 'hopd-lock-'));
+  config = tempDir('hopd-lock-');
   file = path.join(config, 'projects', SLUG, `${ID}.jsonl`);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, '{"uuid":"a"}\n');

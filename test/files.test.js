@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { makeFilter, staleFiles, parentDirs } from '../src/files.js';
+import { makeFilter, parentDirs } from '../src/files.js';
 
 test('filter leaves node_modules, skipped names and secrets at home', () => {
   const keep = makeFilter({ skip: new Set(['big.zip']), env: 'no' });
@@ -14,10 +14,6 @@ test('filter leaves node_modules, skipped names and secrets at home', () => {
 
 test('env "yes" carries secrets', () => {
   assert.equal(makeFilter({ env: 'yes' })('.env'), true);
-});
-
-test('stale files are those that disappeared', () => {
-  assert.deepEqual(staleFiles(['a', 'b/c', 'd'], ['a', 'd']), ['b/c']);
 });
 
 test('parent folders come deepest first', () => {

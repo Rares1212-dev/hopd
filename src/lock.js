@@ -40,8 +40,11 @@ export function park(config, slug, id, where) {
 }
 
 // The session was used here while it was away: two histories now exist.
-export const divergedLocally = (config, slug, id) =>
-  awayRecord(config, id) !== null && fs.existsSync(transcript(config, slug, id));
+// An interrupted `back` writes the transcript before unparking; that is not a second history.
+export function divergedLocally(config, slug, id) {
+  const away = awayRecord(config, id);
+  return away !== null && !away.returning && fs.existsSync(transcript(config, slug, id));
+}
 
 export function unpark(config, slug, id) {
   fs.rmSync(`${transcript(config, slug, id)}.away`, { force: true });

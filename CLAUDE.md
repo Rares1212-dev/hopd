@@ -2,10 +2,11 @@
 
 Moves a live Claude Code session between a laptop and the user's own server.
 Node >= 22, ES modules, zero runtime dependencies. The server side is Linux and driven over ssh with bash.
+Everything that runs on the server lives in `src/remote.sh`; JavaScript never builds shell commands from strings.
 
 ## Before you finish
 
-- `npm run lint` and `npm test` pass.
+- `npm run lint`, `shellcheck src/remote.sh` and `npm test` pass.
 - Anything that touches the user's files has a test, including the failure path.
 - Read the files you are changing and match their style.
 
