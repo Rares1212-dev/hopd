@@ -1,6 +1,6 @@
 # hopd
 
-Moves a live Claude Code session between a laptop and the user's own server.
+Moves a live Claude Code session between a laptop and the user's own server, and lets a phone drive it there.
 Node >= 22, ES modules, zero runtime dependencies. The server side is Linux and driven over ssh with bash.
 Everything that runs on the server lives in `src/remote.sh`; JavaScript never builds shell commands from strings.
 
@@ -26,6 +26,9 @@ Everything that runs on the server lives in `src/remote.sh`; JavaScript never bu
 - Back up before changing anything on either side.
 - .env files stay home unless hopd.json says `"env": "yes"`, and are wiped from the server on `back`.
 - Files the filter excludes are never deleted on the receiving side.
+- Only paired phones reach the bridge. Pairing codes work once; keys and codes are stored hashed.
+- The approval hook fails closed: if it breaks, the tool call is denied.
+- Tests never touch the real `~/.hopd` or real services: temp HOME, `HOPD_NAME`, `HOPD_NO_SYSTEMD`.
 
 ## Commits
 
