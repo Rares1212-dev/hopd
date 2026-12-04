@@ -1,6 +1,7 @@
 // The phone's way in: a small HTTP API bound to localhost and reached through a tunnel.
 // Only paired phones get in; see devices.js.
 import http from 'node:http';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { parseMessages, signInPrompt } from './transcript.js';
 import { deviceLabel } from './devices.js';
 import { KEYS } from './claude.js';
@@ -70,7 +71,7 @@ export function createBridge({ devices, activity, claude, transcript, approvals,
   const routes = {
     'GET /': () => ({ type: 'text/html; charset=utf-8', body: page, headers: PAGE_HEADERS }),
     'GET /api/state': () => state(),
-    'GET /api/terminal': () => ({ text: claude.screen() }),
+    'GET /api/terminal': () => ({ text: claude.view() }),
     'POST /api/send': async body => {
       const text = String(body.text ?? '').slice(0, 8000);
       activity.add('message', { text: text.slice(0, 500) });
@@ -82,11 +83,22 @@ export function createBridge({ devices, activity, claude, transcript, approvals,
       activity.add('keys', { keys });
       claude.press(keys);
     },
-    'POST /api/type': body => {
+    'POST /api/type': async body => {
       const text = String(body.text ?? '');
       if (!text || text.length > 2000) throw new BadRequest('nothing to type');
       activity.add('typed', { text: text.slice(0, 500) });
       claude.type(text);
+      if (body.enter) {
+        // Straight after typed text the TUI can take Enter as part of a paste.
+        await sleep(500);
+        claude.press(['Enter']);
+      }
+    },
+    'POST /api/resize': body => {
+      const cols = Number(body.cols);
+      const rows = Number(body.rows);
+      if (!Number.isFinite(cols) || !Number.isFinite(rows)) throw new BadRequest('bad size');
+      claude.resize(cols, rows);
     },
     'POST /api/start': () => {
       activity.add('start');

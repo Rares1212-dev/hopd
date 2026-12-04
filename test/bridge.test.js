@@ -17,6 +17,8 @@ const fakeClaude = {
   running: () => true,
   killed: () => false,
   screen: () => 'working... (esc to interrupt)',
+  view: () => '\x1b[1mworking\x1b[0m',
+  resize: (cols, rows) => { pressed.push(`size:${cols}x${rows}`); },
   send: async text => { sent.push(text); },
   press: keys => { pressed.push(...keys); },
   type: text => { pressed.push(`text:${text}`); },
@@ -102,6 +104,15 @@ test('presses only safe keys in the terminal', async () => {
   assert.equal((await post('/api/type', { text: 'my answer' })).status, 200);
   assert.equal((await post('/api/type', { text: '' })).status, 400);
   assert.equal(pressed.at(-1), 'text:my answer');
+  assert.equal((await post('/api/type', { text: 'and send', enter: true })).status, 200);
+  assert.deepEqual(pressed.slice(-2), ['text:and send', 'Enter']);
+});
+
+test('the phone sets the terminal size and gets the screen in colour', async () => {
+  assert.equal((await post('/api/resize', { cols: 48, rows: 30 })).status, 200);
+  assert.equal(pressed.at(-1), 'size:48x30');
+  assert.equal((await post('/api/resize', { cols: 'wide' })).status, 400);
+  assert.equal((await (await get('/api/terminal')).json()).text, '\x1b[1mworking\x1b[0m');
 });
 
 test('sends a message', async () => {

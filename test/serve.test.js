@@ -44,6 +44,9 @@ test('serves the phone and drives Claude', { skip: !hasTmux && 'needs tmux' }, a
     assert.match((await get('/api/terminal')).text, /got: hello/);
     await fetch(`${base}/api/keys`, { method: 'POST', body: JSON.stringify({ keys: ['Escape'] }), headers });
     assert.equal((await get('/api/state')).running, true, 'a key press never stops Claude');
+    await fetch(`${base}/api/resize`, { method: 'POST', body: JSON.stringify({ cols: 40, rows: 15 }), headers });
+    const narrow = (await get('/api/terminal')).text.split('\n').map(l => l.replaceAll('\x1b', '').replace(/\[[\d;]*m/g, ''));
+    assert.ok(narrow.every(l => l.length <= 40), 'the terminal takes the phone\'s width');
 
     await post('/api/kill');
     const stopped = await get('/api/state');

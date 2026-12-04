@@ -12,6 +12,8 @@ export const KEYS = new Set(['Up', 'Down', 'Left', 'Right', 'Enter', 'Escape', '
 // `killed` is a flag file: while it exists the approval hook denies every tool call.
 export function claudeSession({ project, id, killed, name = 'hopd-claude', command = 'claude', settings = null, path: searchPath = null }) {
   const tmux = (...args) => spawnSync('tmux', args, { encoding: 'utf8' });
+  // The phone sets the size so Claude Code lays its screen out for it; kept for restarts.
+  const size = { cols: 120, rows: 40 };
   const running = () => tmux('has-session', '-t', name).status === 0;
   const screen = () => (running() ? tmux('capture-pane', '-p', '-t', name).stdout : '');
   const lastPrompt = () => screen().split('\n').filter(l => l.trimStart().startsWith(PROMPT)).pop() ?? '';
@@ -21,7 +23,7 @@ export function claudeSession({ project, id, killed, name = 'hopd-claude', comma
     fs.rmSync(killed, { force: true });
     const args = ['--resume', id, ...(settings ? ['--settings', settings] : [])];
     const env = searchPath ? ['-e', `PATH=${searchPath}`] : [];
-    check(tmux('new-session', '-d', '-s', name, '-x', '120', '-y', '40', '-c', project, ...env, command, ...args), 'tmux new-session');
+    check(tmux('new-session', '-d', '-s', name, '-x', String(size.cols), '-y', String(size.rows), '-c', project, ...env, command, ...args), 'tmux new-session');
     for (let i = 0; i < 60 && !screen().includes(PROMPT); i++) await sleep(500);
   }
 
@@ -65,8 +67,17 @@ export function claudeSession({ project, id, killed, name = 'hopd-claude', comma
     if (running() && line) check(tmux('send-keys', '-t', name, '-l', line), 'tmux send-keys');
   }
 
+  function resize(cols, rows) {
+    size.cols = Math.min(Math.max(Math.round(cols), 30), 200);
+    size.rows = Math.min(Math.max(Math.round(rows), 10), 80);
+    if (running()) tmux('resize-window', '-t', name, '-x', String(size.cols), '-y', String(size.rows));
+  }
+
+  // The screen with its colours and the last few hundred lines above it.
+  const view = () => (running() ? tmux('capture-pane', '-p', '-e', '-S', '-300', '-t', name).stdout : '');
+
   return {
-    running, screen, start, send, stop, press, type,
+    running, screen, view, start, send, stop, press, type, resize,
     busy: () => /esc to interrupt/i.test(screen()),
     killed: () => fs.existsSync(killed),
   };
