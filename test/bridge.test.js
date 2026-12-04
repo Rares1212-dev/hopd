@@ -114,6 +114,18 @@ test('decisions only for requests that are waiting', async () => {
   assert.equal(fs.readFileSync(path.join(home, 'decided', '0123456789ab'), 'utf8'), 'allow');
 });
 
+test('answers only to the questions Claude asked', async () => {
+  const id = 'abcdef012345';
+  const questions = [{ question: 'Which color?', options: [{ label: 'Red' }, { label: 'Blue' }] }];
+  fs.writeFileSync(path.join(home, 'pending', `${id}.json`), JSON.stringify({ id, tool: 'AskUserQuestion', input: { questions }, ts: 2 }));
+  for (const answers of [{}, { 'Another question?': 'x' }, { 'Which color?': '' }, { 'Which color?': 5 }, ['Blue'], 'Blue', null]) {
+    assert.equal((await post('/api/decide', { id, answers })).status, 400, JSON.stringify(answers));
+  }
+  assert.equal((await post('/api/decide', { id: '0123456789ab', answers: { 'Which color?': 'Blue' } })).status, 400, 'not a question');
+  assert.equal((await post('/api/decide', { id, answers: { 'Which color?': 'Blue' } })).status, 200);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(home, 'decided', id), 'utf8')), { answers: { 'Which color?': 'Blue' } });
+});
+
 test('everything done from a phone is in the activity log', () => {
   const events = activity.recent().map(e => e.event);
   for (const e of ['paired', 'pair refused', 'message', 'answer']) assert.ok(events.includes(e), e);

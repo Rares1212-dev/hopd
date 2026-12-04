@@ -27,5 +27,21 @@ export function approvals(home) {
     return true;
   }
 
-  return { pending, decide };
+  // Answers to a multiple-choice question from Claude: { "question text": "chosen label or own words" }.
+  function answer(id, answers) {
+    if (!REQUEST_ID.test(id) || !answers || typeof answers !== 'object' || Array.isArray(answers)) return false;
+    const file = path.join(pendingDir, `${id}.json`);
+    let request;
+    try { request = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return false; }
+    const questions = (request.input?.questions ?? []).map(q => q.question);
+    const given = Object.entries(answers);
+    const valid = request.tool === 'AskUserQuestion' && given.length > 0
+      && given.every(([q, a]) => questions.includes(q) && typeof a === 'string' && a.trim() && a.length <= 2000);
+    if (!valid) return false;
+    fs.mkdirSync(decidedDir, { recursive: true });
+    fs.writeFileSync(path.join(decidedDir, id), JSON.stringify({ answers }));
+    return true;
+  }
+
+  return { pending, decide, answer };
 }

@@ -108,8 +108,65 @@ function renderMessages(messages, thinking) {
   if (atBottom) log.scrollTop = log.scrollHeight;
 }
 
+// Claude's multiple-choice questions: one button per option, plus room for your own answer.
+function questionCard(a) {
+  const card = el("div", "ask");
+  const picked = new Map();
+  const send = el("button", "yes", "Send");
+  const skip = el("button", "no", "Skip");
+  const ready = () => { send.disabled = a.input.questions.some(q => !picked.get(q.question)); };
+  for (const q of a.input.questions) {
+    const title = el("div");
+    title.append(el("b", "", q.header ? q.header + ": " : ""), q.question);
+    card.append(title);
+    const chosen = new Set();
+    const buttons = [];
+    const other = el("textarea");
+    other.placeholder = "Or write your own answer";
+    other.style.cssText = "width:100%;height:48px;margin:6px 0 12px";
+    const update = () => {
+      buttons.forEach(([label, b]) => { b.style.outline = chosen.has(label) ? "3px solid var(--blue)" : ""; });
+      picked.set(q.question, other.value.trim() || [...chosen].join(", "));
+      ready();
+    };
+    for (const o of q.options) {
+      const b = el("button", "no", o.label);
+      b.style.cssText = "display:block;width:100%;text-align:left;margin:6px 0;padding:12px;color:#fff";
+      if (o.description && o.description !== o.label) b.append(el("div", "note", o.description));
+      b.onclick = () => {
+        const had = chosen.has(o.label);
+        if (!q.multiSelect) chosen.clear();
+        if (had) chosen.delete(o.label); else chosen.add(o.label);
+        other.value = "";
+        update();
+      };
+      buttons.push([o.label, b]);
+      card.append(b);
+    }
+    other.oninput = () => { if (other.value.trim()) chosen.clear(); update(); };
+    card.append(other);
+  }
+  send.onclick = async () => {
+    send.disabled = skip.disabled = true;
+    try { await api("/api/decide", { id: a.id, answers: Object.fromEntries(picked) }); } catch (e) { alert(e.message); ready(); skip.disabled = false; }
+    refresh();
+  };
+  skip.onclick = () => decide(a.id, "deny", card);
+  const row = el("div", "row");
+  row.append(skip, send);
+  card.append(row);
+  ready();
+  return card;
+}
+
+// Rebuilt only when the set of requests changes, so a refresh never wipes a half-made choice.
+let asksKey = "";
 function renderAsks(asks) {
+  const key = asks.map(a => a.id).join();
+  if (key === asksKey) return;
+  asksKey = key;
   $("asks").replaceChildren(...asks.map(a => {
+    if (a.tool === "AskUserQuestion" && a.input?.questions?.length) return questionCard(a);
     const card = el("div", "ask");
     const title = el("div");
     title.append(el("b", "", "Claude wants to use " + a.tool));
@@ -152,7 +209,7 @@ function renderSignIn(info) {
 
 async function decide(id, decision, card) {
   card.querySelectorAll("button").forEach(b => b.disabled = true);
-  try { await api("/api/decide", { id, decision }); } catch (e) { alert(e.message); }
+  try { await api("/api/decide", { id, decision }); } catch (e) { alert(e.message); asksKey = ""; }
   refresh();
 }
 

@@ -29,9 +29,10 @@ export function claudeSession({ project, id, killed, name = 'hopd-claude', comma
     await start();
     check(tmux('send-keys', '-t', name, '-l', line), 'tmux send-keys');
     await sleep(400);
-    // The TUI sometimes drops an Enter that arrives right after a paste; retry until the prompt clears.
+    // The TUI drops an Enter that arrives right after a paste or while it is still loading a
+    // resumed session; retry for up to 20 seconds until the prompt clears.
     const probe = line.slice(0, 40);
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < 25; i++) {
       tmux('send-keys', '-t', name, 'Enter');
       await sleep(800);
       if (!lastPrompt().includes(probe)) return;

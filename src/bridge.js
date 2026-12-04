@@ -84,7 +84,12 @@ export function createBridge({ devices, activity, claude, transcript, approvals,
       return claude.stop();
     },
     'POST /api/decide': body => {
-      const [id, decision] = [String(body.id ?? ''), String(body.decision ?? '')];
+      const id = String(body.id ?? '');
+      if (body.answers !== undefined) {
+        if (!approvals.answer(id, body.answers)) throw new BadRequest('no such question');
+        return;
+      }
+      const decision = String(body.decision ?? '');
       if (!approvals.decide(id, decision)) throw new BadRequest('no such request');
       activity.add('answer', { id, decision });
     },

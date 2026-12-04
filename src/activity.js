@@ -33,6 +33,7 @@ export function describe({ ts, event, ...d }) {
     start: () => 'phone started Claude',
     stop: () => 'phone pressed STOP',
     answer: () => `phone answered ${d.decision === 'allow' ? 'yes' : 'no'}`,
+    answered: () => `phone answered Claude's question: ${clip(Object.values(d.answers ?? {}).join(' / '))}`,
     paired: () => `a phone was paired (${d.label})`,
     'pair refused': () => `a spent or wrong pairing link was opened (from ${d.from})`,
     revoked: () => `phone ${d.id} was removed`,

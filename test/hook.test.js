@@ -116,6 +116,19 @@ test('waits for the phone and follows its answer', async () => {
   assert.deepEqual(log, ['Claude asked to use Bash: npm test', 'Bash allowed (phone)', 'Claude asked to use Bash: rm -rf /', 'Bash denied (phone)']);
 });
 
+test('a question answered on the phone reaches Claude as its answer', async () => {
+  const { home, project } = setup();
+  const phone = approvals(home);
+  const input = { questions: [{ question: 'Which color?', header: 'Color', options: [{ label: 'Red' }, { label: 'Blue' }], multiSelect: false }] };
+  const answer = async () => {
+    for (let i = 0; i < 50 && !phone.pending().length; i++) await sleep(20);
+    assert.ok(phone.answer(phone.pending()[0].id, { 'Which color?': 'Blue' }));
+  };
+  const [result] = await Promise.all([decide(event(project, 'AskUserQuestion', input), { home, poll: 20 }), answer()]);
+  assert.deepEqual(result, ['allow', 'answered on the phone', { ...input, answers: { 'Which color?': 'Blue' } }]);
+  assert.match(describe(activityLog(home).recent().at(-1)), /answered Claude's question: Blue$/);
+});
+
 test('no answer in time means no', async () => {
   const { home, project } = setup();
   const [decision] = await decide(event(project, 'Bash'), { home, wait: 100, poll: 20 });

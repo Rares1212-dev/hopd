@@ -15,5 +15,7 @@ try {
   // Fail closed: if the hook itself breaks, nothing risky runs.
   decision = ['deny', `hopd hook failed: ${e.message}`];
 }
-const [permissionDecision, permissionDecisionReason] = decision;
-process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision, permissionDecisionReason } }));
+const [permissionDecision, permissionDecisionReason, updatedInput] = decision;
+process.stdout.write(JSON.stringify({
+  hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision, permissionDecisionReason, ...(updatedInput && { updatedInput }) },
+}));

@@ -96,6 +96,12 @@ export async function decide(event, { home, wait = 540_000, poll = 500 }) {
       if (fs.existsSync(answerFile)) {
         const answer = fs.readFileSync(answerFile, 'utf8').trim();
         fs.rmSync(answerFile, { force: true });
+        // A multiple-choice question answered on the phone: the menu never shows on the server.
+        if (answer.startsWith('{')) {
+          const { answers } = JSON.parse(answer);
+          activity.add('answered', { id, answers });
+          return ['allow', 'answered on the phone', { ...event.tool_input, answers }];
+        }
         outcome(answer, 'phone', { id });
         return answer === 'allow'
           ? ['allow', 'approved on the phone']
