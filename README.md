@@ -40,6 +40,20 @@ hopd back
 
 Preview either direction with `--dry-run`. Check what is away with `hopd status`.
 
+## A reminder on the laptop
+
+So you don't start a second history by accident, let Claude Code tell you when a folder's session is away. Add this to `~/.claude/settings.json` on the laptop:
+
+```json
+{
+  "hooks": {
+    "SessionStart": [{ "hooks": [{ "type": "command", "command": "hopd notice" }] }]
+  }
+}
+```
+
+It says nothing unless the session of the folder you open is on the server.
+
 ## Requirements
 
 - Node.js 22 or newer on your laptop.

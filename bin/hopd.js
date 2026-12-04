@@ -10,6 +10,7 @@ import { serve } from '../src/serve.js';
 import { launch, pairingLink } from '../src/launch.js';
 import { devices } from '../src/devices.js';
 import { activityLog, describe } from '../src/activity.js';
+import { awayNotice } from '../src/notice.js';
 import { qrText } from '../src/qr.js';
 
 const USAGE = `usage:
@@ -157,6 +158,17 @@ async function main(argv) {
   if (command === 'undo') {
     const r = undo({ backups, force: opts.force });
     return console.log(`restored ${r.restored} files to how they were before the last "hopd back"; the session is away again`);
+  }
+
+  // Run by Claude Code at session start (see README); stays silent unless the session is away.
+  if (command === 'notice') {
+    let input = '';
+    for await (const chunk of process.stdin) input += chunk;
+    let cwd = process.cwd();
+    try { cwd = JSON.parse(input).cwd || cwd; } catch { /* no input: use the current folder */ }
+    const notice = awayNotice(awaySessions(), cwd);
+    if (notice) process.stdout.write(JSON.stringify(notice));
+    return;
   }
 
   if (command === 'status') {
