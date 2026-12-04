@@ -49,7 +49,16 @@
   #banner button { background:var(--green); color:#fff; padding:12px 22px; font-weight:700; }
   #term { display:none; position:fixed; inset:0; background:#000; color:#c9d1d9; z-index:5; padding:12px;
           font:11px/1.3 ui-monospace, Menlo, monospace; white-space:pre; overflow:auto; }
-  #term button { position:fixed; top:12px; right:12px; background:var(--panel); color:var(--text); padding:8px 12px; }
+  #term-close { position:fixed; top:12px; right:12px; background:var(--panel); color:var(--text); padding:8px 12px; }
+  #term-text { padding-bottom:170px; }
+  #term-bar { position:fixed; left:0; right:0; bottom:0; padding:8px 8px max(8px, env(safe-area-inset-bottom));
+              background:#0d1117; border-top:1px solid var(--line); }
+  #term-type { display:flex; gap:6px; margin-bottom:6px; }
+  #term-input { flex:1; min-width:0; background:var(--panel); color:var(--text); border:1px solid var(--line);
+                border-radius:10px; padding:10px; font:15px system-ui, sans-serif; }
+  #term-send { background:var(--blue); color:#fff; padding:0 14px; font:15px system-ui, sans-serif; }
+  #term-keys { display:grid; grid-template-columns:repeat(5, 1fr); gap:6px; }
+  #term-keys button { background:var(--panel); color:var(--text); padding:12px 0; font:15px system-ui, sans-serif; }
 </style>
 </head>
 <body>
@@ -66,7 +75,8 @@
   <textarea id="text" placeholder="Message Claude…" enterkeyhint="send"></textarea>
   <button id="send">Send</button>
 </footer>
-<div id="term"><button id="term-close">Close</button><div id="term-text"></div></div>
+<div id="term"><button id="term-close">Close</button><div id="term-text"></div>
+  <div id="term-bar"><div id="term-type"><input id="term-input" placeholder="Type into the terminal" enterkeyhint="send"><button id="term-send">Type</button></div><div id="term-keys"></div></div></div>
 <script>
 const base = location.pathname.replace(/\/$/, "");
 const $ = id => document.getElementById(id);
@@ -255,12 +265,41 @@ $("start").onclick = async () => {
   try { await api("/api/start", {}); } catch (e) { alert(e.message); }
   $("start").disabled = false; $("start").textContent = "Start Claude"; refresh();
 };
+// The real Claude Code screen with the keys you'd press on a laptop, for anything without its own button.
+let termTimer = null;
+async function showTerminal() {
+  try { $("term-text").textContent = (await api("/api/terminal")).text || "(no terminal)"; } catch { /* next tick retries */ }
+}
+const TERM_KEYS = [["Esc", "Escape"], ["↑", "Up"], ["Tab", "Tab"], ["⇧Tab", "BTab"], ["⌫", "BSpace"],
+                   ["←", "Left"], ["↓", "Down"], ["→", "Right"], ["Space", "Space"], ["Enter", "Enter"]];
+$("term-keys").replaceChildren(...TERM_KEYS.map(([label, key]) => {
+  const b = el("button", "", label);
+  b.onclick = async () => {
+    try { await api("/api/keys", { keys: [key] }); } catch (e) { alert(e.message); }
+    setTimeout(showTerminal, 250);
+  };
+  return b;
+}));
+// Typed text goes in as is; press Enter on the key row when it should be sent.
+async function typeIntoTerminal() {
+  const text = $("term-input").value;
+  if (!text) return;
+  try { await api("/api/type", { text }); $("term-input").value = ""; } catch (e) { alert(e.message); }
+  setTimeout(showTerminal, 250);
+}
+$("term-send").onclick = typeIntoTerminal;
+$("term-input").addEventListener("keydown", e => {
+  if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); typeIntoTerminal(); }
+});
 $("term-btn").onclick = async () => {
-  const t = await api("/api/terminal");
-  $("term-text").textContent = t.text || "(no terminal)";
+  await showTerminal();
   $("term").style.display = "block";
+  termTimer = setInterval(showTerminal, 1000);
 };
-$("term-close").onclick = () => $("term").style.display = "none";
+$("term-close").onclick = () => {
+  clearInterval(termTimer);
+  $("term").style.display = "none";
+};
 
 refresh();
 setInterval(refresh, 2000);

@@ -31,6 +31,8 @@ export function describe({ ts, event, ...d }) {
     denied: () => `${d.tool} denied (${d.by})`,
     message: () => `phone sent: ${clip(d.text)}`,
     start: () => 'phone started Claude',
+    keys: () => `phone pressed ${d.keys.join(' ')} in the terminal`,
+    typed: () => `phone typed in the terminal: ${clip(d.text)}`,
     stop: () => 'phone pressed STOP',
     answer: () => `phone answered ${d.decision === 'allow' ? 'yes' : 'no'}`,
     answered: () => `phone answered Claude's question: ${clip(Object.values(d.answers ?? {}).join(' / '))}`,

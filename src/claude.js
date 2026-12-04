@@ -6,6 +6,8 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { check } from './transport.js';
 
 const PROMPT = '❯';
+// Keys the phone may press in the terminal. No Ctrl combinations: Ctrl+C or Ctrl+D would quit Claude.
+export const KEYS = new Set(['Up', 'Down', 'Left', 'Right', 'Enter', 'Escape', 'Tab', 'BTab', 'Space', 'BSpace', '1', '2', '3', '4', '5', '6', '7', '8', '9']);
 
 // `killed` is a flag file: while it exists the approval hook denies every tool call.
 export function claudeSession({ project, id, killed, name = 'hopd-claude', command = 'claude', settings = null, path: searchPath = null }) {
@@ -50,8 +52,21 @@ export function claudeSession({ project, id, killed, name = 'hopd-claude', comma
     for (const pid of tree) { try { process.kill(pid, 'SIGKILL'); } catch { /* already gone */ } }
   }
 
+  function press(keys) {
+    if (!running()) return;
+    for (const key of keys) {
+      if (KEYS.has(key)) check(tmux('send-keys', '-t', name, key), 'tmux send-keys');
+    }
+  }
+
+  // Text typed into the terminal as is, without Enter: for prompts that want words, not a choice.
+  function type(text) {
+    const line = String(text).replace(/[\r\n]+/g, ' ');
+    if (running() && line) check(tmux('send-keys', '-t', name, '-l', line), 'tmux send-keys');
+  }
+
   return {
-    running, screen, start, send, stop,
+    running, screen, start, send, stop, press, type,
     busy: () => /esc to interrupt/i.test(screen()),
     killed: () => fs.existsSync(killed),
   };

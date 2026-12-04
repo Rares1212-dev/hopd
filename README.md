@@ -24,6 +24,8 @@ The phone page shows the conversation and lets you write to Claude. Claude works
 
 When Claude asks a multiple-choice question, the phone shows the options as buttons (or lets you type your own answer) and Claude gets your choice as if you had picked it in the terminal.
 
+For anything without its own button, **Terminal** shows the real Claude Code screen with the keys you would press on a laptop (arrows, Enter, Esc, Tab, shift+Tab) and a box to type into it.
+
 **STOP** cancels whatever Claude is doing and keeps it stopped until you start it again.
 
 The link works once: the first phone that opens it is paired and keeps its own key, and the link is spent. It also expires after 15 minutes. `hopd phone` gives a new link for another phone, `hopd phone --list` shows the paired ones and `hopd phone --revoke <id|all>` locks one out. Each move starts with no phones paired.

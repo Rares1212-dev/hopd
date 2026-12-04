@@ -3,6 +3,7 @@
 import http from 'node:http';
 import { parseMessages, signInPrompt } from './transcript.js';
 import { deviceLabel } from './devices.js';
+import { KEYS } from './claude.js';
 
 const MAX_BODY = 16_000;
 const HEADERS = {
@@ -74,6 +75,18 @@ export function createBridge({ devices, activity, claude, transcript, approvals,
       const text = String(body.text ?? '').slice(0, 8000);
       activity.add('message', { text: text.slice(0, 500) });
       await claude.send(text);
+    },
+    'POST /api/keys': body => {
+      const keys = Array.isArray(body.keys) ? body.keys.map(String) : [];
+      if (!keys.length || keys.length > 20 || !keys.every(k => KEYS.has(k))) throw new BadRequest('unknown key');
+      activity.add('keys', { keys });
+      claude.press(keys);
+    },
+    'POST /api/type': body => {
+      const text = String(body.text ?? '');
+      if (!text || text.length > 2000) throw new BadRequest('nothing to type');
+      activity.add('typed', { text: text.slice(0, 500) });
+      claude.type(text);
     },
     'POST /api/start': () => {
       activity.add('start');

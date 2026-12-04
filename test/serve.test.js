@@ -42,6 +42,8 @@ test('serves the phone and drives Claude', { skip: !hasTmux && 'needs tmux' }, a
     await fetch(`${base}/api/send`, { method: 'POST', body: JSON.stringify({ text: 'hello' }), headers });
     await sleep(300);
     assert.match((await get('/api/terminal')).text, /got: hello/);
+    await fetch(`${base}/api/keys`, { method: 'POST', body: JSON.stringify({ keys: ['Escape'] }), headers });
+    assert.equal((await get('/api/state')).running, true, 'a key press never stops Claude');
 
     await post('/api/kill');
     const stopped = await get('/api/state');

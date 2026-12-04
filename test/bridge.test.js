@@ -9,6 +9,7 @@ import { activityLog } from '../src/activity.js';
 import { tempDir } from './helpers.js';
 
 const sent = [];
+const pressed = [];
 const home = tempDir('hopd-bridge-');
 const store = devices(home);
 const activity = activityLog(home);
@@ -17,6 +18,8 @@ const fakeClaude = {
   killed: () => false,
   screen: () => 'working... (esc to interrupt)',
   send: async text => { sent.push(text); },
+  press: keys => { pressed.push(...keys); },
+  type: text => { pressed.push(`text:${text}`); },
   start: async () => {},
   stop: () => {},
 };
@@ -88,6 +91,17 @@ test('serves the page and the state', async () => {
   const state = await (await get('/api/state')).json();
   assert.equal(state.busy, true);
   assert.deepEqual(state.messages, [{ role: 'user', text: 'hi', n: 0 }]);
+});
+
+test('presses only safe keys in the terminal', async () => {
+  assert.equal((await post('/api/keys', { keys: ['Down', 'Enter'] })).status, 200);
+  for (const keys of [['C-c'], ['C-d'], ['Enter', 'q'], [], 'Enter', Array(21).fill('Up')]) {
+    assert.equal((await post('/api/keys', { keys })).status, 400, JSON.stringify(keys));
+  }
+  assert.deepEqual(pressed, ['Down', 'Enter']);
+  assert.equal((await post('/api/type', { text: 'my answer' })).status, 200);
+  assert.equal((await post('/api/type', { text: '' })).status, 400);
+  assert.equal(pressed.at(-1), 'text:my answer');
 });
 
 test('sends a message', async () => {
