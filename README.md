@@ -20,7 +20,7 @@ hopd move --to you@your-server:/home/you/my-app
 
 ## From your phone
 
-The phone page shows the conversation and lets you write to Claude. Claude works on its own, but before it runs a command, edits a file outside the project, touches `.env` or changes what Claude Code, git or MCP would run later (`.claude/`, `.git/`, `.mcp.json`), it asks, and your phone shows **Yes** and **No**. Reading files and editing inside the project need no answer. No answer in 9 minutes counts as no.
+The phone page shows the conversation and lets you write to Claude. Claude works on its own, but before it runs a command, edits a file outside the project, touches `.env` or changes what Claude Code, git or MCP would run later (`.claude/`, `.git/`, `.mcp.json`), it asks, and your phone shows **Yes** and **No**. Reading files, editing inside the project and shell commands that only look (`ls`, `cat`, `grep`, `git status`, `git log` and the like, with no redirects or substitutions) need no answer. A phone that is already paired can open a used link again and goes straight in. No answer in 9 minutes counts as no.
 
 **STOP** cancels whatever Claude is doing and keeps it stopped until you start it again.
 

@@ -27,7 +27,7 @@ export function describe({ ts, event, ...d }) {
   };
   const what = {
     asked: () => `Claude asked to use ${d.tool}: ${clip(d.input?.command ?? d.input?.file_path ?? d.input?.url ?? JSON.stringify(d.input ?? {}))}`,
-    allowed: () => `${d.tool}${d.file ? ` ${d.file}` : ''} allowed (${d.by})`,
+    allowed: () => `${d.tool}${d.file ? ` ${d.file}` : ''}${d.command ? `: ${clip(d.command)}` : ''} allowed (${d.by})`,
     denied: () => `${d.tool} denied (${d.by})`,
     message: () => `phone sent: ${clip(d.text)}`,
     start: () => 'phone started Claude',

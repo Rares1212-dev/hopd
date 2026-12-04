@@ -98,6 +98,11 @@ export function createBridge({ devices, activity, claude, transcript, approvals,
     const url = (req.url ?? '').split('?')[0];
     const pairing = /^\/pair\/([\w-]{1,64})$/.exec(url);
     if (pairing && req.method === 'GET') {
+      // A phone that is already paired just goes in, and leaves the code for another phone.
+      if (devices.check(cookie(req, COOKIE))) {
+        res.writeHead(303, { ...HEADERS, Location: '/' });
+        return res.end();
+      }
       const label = deviceLabel(req.headers['user-agent']);
       const key = devices.pair(pairing[1], label);
       if (!key) {

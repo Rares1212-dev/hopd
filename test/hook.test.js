@@ -5,7 +5,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { decide, quickDecision } from '../src/hook.js';
+import { decide, quickDecision, readOnlyCommand } from '../src/hook.js';
 import { approvals } from '../src/approvals.js';
 import { activityLog, describe } from '../src/activity.js';
 import { tempDir } from './helpers.js';
@@ -43,9 +43,53 @@ test('edits outside the project, to .env, and everything else ask the phone', ()
     event(project, 'Write', { file_path: path.join(project, '.mcp.json') }),
     event(project, 'Write', { file_path: path.join(project, 'escape', 'passwd') }),
     event(project, 'Write', { file_path: project }),
-    event(project, 'Bash', { command: 'ls' }),
+    event(project, 'Bash', { command: 'npm test' }),
     event(project, 'WebFetch', { url: 'https://example.com' }),
   ]) assert.equal(quickDecision(e, false), null, JSON.stringify(e.tool_input));
+});
+
+test('commands that only look pass on their own', () => {
+  for (const command of [
+    'ls -la && git status --short',
+    'cat index.html && echo ---- && cat NOTE.md',
+    'git log --oneline -5',
+    'grep -rn "TODO" src | head -20',
+    'find . -name "*.js" | wc -l',
+    'cd src; ls',
+    'uptime',
+  ]) assert.ok(readOnlyCommand(command), command);
+});
+
+test('anything that could write or run something else asks', () => {
+  for (const command of [
+    'rm -rf /',
+    'ls; rm -rf ~',
+    'ls && rm x',
+    'cat a | sh',
+    'cat a | xargs rm',
+    'echo hi > file',
+    'cat < /etc/passwd',
+    'ls 2>&1',
+    'ls &',
+    'echo $(rm x)',
+    'echo `rm x`',
+    'ls $HOME',
+    'find . -delete',
+    'find . -exec rm {} +',
+    'sort -o out in',
+    'rg --pre=./evil x',
+    'git -c core.pager=evil log',
+    'git diff --output=x',
+    'git push',
+    'git commit -m x',
+    'git checkout .',
+    'FOO=1 ls',
+    'ls\nrm x',
+    'node -e "x"',
+    'tee x',
+    '',
+    undefined,
+  ]) assert.ok(!readOnlyCommand(command), String(command));
 });
 
 test('the stop switch denies even reads', () => {

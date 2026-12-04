@@ -30,11 +30,32 @@ const guarded = file => {
   return parts.includes('.claude') || parts.includes('.git') || name.startsWith('.env') || name === '.mcp.json';
 };
 
+// Shell commands that only look at things. Anything the shell could turn into something else
+// (redirects, substitutions, variables, escapes, background jobs) sends the command to the phone.
+const LOOK = new Set(['ls', 'pwd', 'cd', 'cat', 'head', 'tail', 'wc', 'echo', 'grep', 'rg', 'find', 'tree', 'stat',
+  'file', 'du', 'df', 'date', 'uptime', 'whoami', 'uname', 'which', 'basename', 'dirname', 'realpath', 'diff', 'sort']);
+const GIT_LOOK = new Set(['status', 'diff', 'log', 'show', 'ls-files', 'rev-parse', 'blame']);
+// Options that make an otherwise harmless command write files or run programs.
+const WRITES = /^(-exec|-ok|-delete|-fprint|-fls|-o$|--output|--pre|--ext-diff|--exec-path|--upload-pack)/;
+
+export function readOnlyCommand(command) {
+  if (typeof command !== 'string' || !command.trim()) return false;
+  if (/[`$<>(){}\\!\n\r]|(?<!&)&(?!&)/.test(command)) return false;
+  return command.split(/&&|\|\||;|\|/).every(part => {
+    const words = part.trim().split(/\s+/).map(w => w.replace(/^(["'])(.*)\1$/, '$2'));
+    const [name, sub] = words;
+    if (words.some(w => WRITES.test(w))) return false;
+    if (name === 'git') return GIT_LOOK.has(sub);
+    return LOOK.has(name);
+  });
+}
+
 export function quickDecision(event, killed) {
   if (killed) return ['deny', KILLED_REASON];
   const tool = event.tool_name ?? '';
   const input = event.tool_input ?? {};
   if (SAFE.has(tool)) return ['allow', 'read-only'];
+  if (tool === 'Bash' && readOnlyCommand(input.command)) return ['allow', 'read-only command'];
   if (EDITS.has(tool)) {
     const file = input.file_path || input.notebook_path || '';
     if (file && !guarded(file) && inside(file, event.cwd || process.cwd())) return ['allow', 'edit inside the project'];
@@ -57,6 +78,7 @@ export async function decide(event, { home, wait = 540_000, poll = 500 }) {
     const file = event.tool_input?.file_path;
     if (quick[0] === 'deny') outcome('deny', 'stop switch');
     else if (EDITS.has(tool)) outcome('allow', quick[1], { file });
+    else if (tool === 'Bash') outcome('allow', quick[1], { command: event.tool_input.command });
     return quick;
   }
 

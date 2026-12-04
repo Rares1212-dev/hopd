@@ -49,6 +49,18 @@ test('pairing sets a private cookie and goes to the page', () => {
   assert.deepEqual(store.list().map(d => d.label), ['Android']);
 });
 
+test('a phone that is already paired goes straight in, even with a spent link', async () => {
+  const code = store.newCode();
+  await pair(code);
+  const again = await fetch(`${base}/pair/${code}`, { redirect: 'manual', headers: { cookie: phone.cookie } });
+  assert.equal(again.status, 303);
+  assert.equal(again.headers.get('location'), '/');
+  assert.equal(again.headers.get('set-cookie'), null, 'keeps its key');
+  const fresh = store.newCode();
+  assert.equal((await fetch(`${base}/pair/${fresh}`, { redirect: 'manual', headers: { cookie: phone.cookie } })).status, 303);
+  assert.equal((await pair(fresh)).res.status, 303, 'the code is still there for another phone');
+});
+
 test('a spent or made-up code is refused', async () => {
   const code = store.newCode();
   assert.equal((await pair(code)).res.status, 303);
