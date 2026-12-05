@@ -15,6 +15,8 @@ import { watcher } from './notify.js';
 const HOOK = fileURLToPath(new URL('../bin/hopd-hook.js', import.meta.url));
 const PAGE = fileURLToPath(new URL('./phone.html', import.meta.url));
 const WORKER = fileURLToPath(new URL('./sw.js', import.meta.url));
+const ICON = fileURLToPath(new URL('./icon.png', import.meta.url));
+const BADGE = fileURLToPath(new URL('./badge.png', import.meta.url));
 
 // Claude Code loads this with --settings, so every tool call goes through the approval hook.
 function writeSettings(home) {
@@ -49,11 +51,17 @@ export async function serve({ project, id, port = 8787, home = path.join(os.home
     claude,
     approvals: pending,
     page: fs.readFileSync(PAGE, 'utf8'),
-    worker: fs.readFileSync(WORKER, 'utf8'),
+    files: {
+      '/sw.js': { type: 'text/javascript; charset=utf-8', body: fs.readFileSync(WORKER, 'utf8') },
+      '/icon.png': { type: 'image/png', body: fs.readFileSync(ICON) },
+      '/badge.png': { type: 'image/png', body: fs.readFileSync(BADGE) },
+    },
     push,
     transcript,
   });
-  await new Promise((resolve, reject) => server.once('error', reject).listen(port, '127.0.0.1', resolve));
+  await new Promise((resolve, reject) => server.once('error', reject).listen(port, '127.0.0.1', resolve)).catch(e => {
+    throw e.code === 'EADDRINUSE' ? new Error(`port ${port} is already used by another program on this machine; pick a free one with --port`) : e;
+  });
 
   // Bring Claude back if it exits on its own; a STOP from the phone keeps it down.
   const keepAlive = async () => {

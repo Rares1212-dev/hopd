@@ -19,7 +19,10 @@ const PAGE_HEADERS = {
 };
 
 // Served to anyone: they hold nothing private, and browsers fetch them without the pairing cookie.
-const MANIFEST = JSON.stringify({ name: 'Hopd', short_name: 'Hopd', start_url: '/', display: 'standalone', background_color: '#0d1117', theme_color: '#0d1117' });
+const MANIFEST = JSON.stringify({
+  name: 'Hopd', short_name: 'Hopd', start_url: '/', display: 'standalone', background_color: '#0d1117', theme_color: '#0d1117',
+  icons: [{ src: 'icon.png', sizes: '192x192', type: 'image/png' }],
+});
 
 const COOKIE = 'hopd';
 const NOT_PAIRED = 'This phone is not paired. Run "hopd phone" on your laptop and open the new link.';
@@ -55,9 +58,10 @@ function readJson(req) {
 /**
  * claude: the session from claude.js. transcript: () => the transcript text or null.
  * approvals: { pending(), decide(id, decision) }. devices: from devices.js. activity: from activity.js.
- * page: the phone page's HTML. worker: its service worker. push: from push.js, for notifications.
+ * page: the phone page's HTML. files: { path: { type, body } } served without pairing (service worker,
+ * icons). push: from push.js, for notifications.
  */
-export function createBridge({ devices, activity, claude, transcript, approvals, page, worker = '', push = null }) {
+export function createBridge({ devices, activity, claude, transcript, approvals, page, files = {}, push = null }) {
   const state = () => {
     const screen = claude.screen();
     const text = transcript();
@@ -137,11 +141,12 @@ export function createBridge({ devices, activity, claude, transcript, approvals,
   return http.createServer(async (req, res) => {
     const send = (code, body, type = 'application/json', extra = {}) => {
       res.writeHead(code, { ...HEADERS, ...extra, 'Content-Type': type });
-      res.end(typeof body === 'string' ? body : JSON.stringify(body));
+      res.end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body));
     };
     const url = (req.url ?? '').split('?')[0];
     if (req.method === 'GET' && url === '/manifest.json') return send(200, MANIFEST, 'application/manifest+json');
-    if (req.method === 'GET' && url === '/sw.js' && worker) return send(200, worker, 'text/javascript; charset=utf-8');
+    const file = req.method === 'GET' && Object.hasOwn(files, url) && files[url];
+    if (file) return send(200, file.body, file.type);
     const pairing = /^\/pair\/([\w-]{1,64})$/.exec(url);
     if (pairing && req.method === 'GET') {
       // A phone that is already paired just goes in, and leaves the code for another phone.

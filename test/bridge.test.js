@@ -33,6 +33,7 @@ const server = createBridge({
   transcript: () => JSON.stringify({ type: 'user', message: { content: 'hi' } }),
   approvals: approvals(home),
   page: '<h1>phone</h1>',
+  files: { '/icon.png': { type: 'image/png', body: Buffer.from([0x89, 0x50, 0x4e, 0x47]) } },
 });
 await new Promise(r => server.listen(0, '127.0.0.1', r));
 const base = `http://127.0.0.1:${server.address().port}`;
@@ -201,10 +202,14 @@ test('the state has no plan when none is waiting', async () => {
   assert.equal((await (await get('/api/state')).json()).plan, null);
 });
 
-test('the manifest is public; push needs a pairing and a real subscription', async () => {
+test('the manifest and icons are public; push needs a pairing and a real subscription', async () => {
   const manifest = await fetch(`${base}/manifest.json`);
   assert.equal(manifest.status, 200);
   assert.equal((await manifest.json()).display, 'standalone');
+  const icon = await fetch(`${base}/icon.png`);
+  assert.equal(icon.headers.get('content-type'), 'image/png');
+  assert.deepEqual([...new Uint8Array(await icon.arrayBuffer())], [0x89, 0x50, 0x4e, 0x47]);
+  assert.equal((await fetch(`${base}/sw.js`)).status, 404, 'only the files it was given');
   assert.equal((await fetch(`${base}/api/push`)).status, 404);
   assert.equal((await get('/api/push')).status, 400, 'this bridge has no push store');
   assert.equal((await post('/api/push', { subscription: { endpoint: 'https://evil.example' } })).status, 400);

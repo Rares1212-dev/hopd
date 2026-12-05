@@ -157,6 +157,12 @@ start_services() {
   node=$(find_bin node) || { echo "node is not installed on the server" >&2; exit 3; }
   find_bin claude >/dev/null || { echo "Claude Code is not installed on the server" >&2; exit 3; }
   stop_services
+  # Our own services are down now, so anything still answering on the port is another program;
+  # starting anyway would hand the phone a link to it.
+  if (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then
+    echo "port $port is already used by another program on the server; move again with --port and a free one, e.g. --port $((port + 1))" >&2
+    exit 5
+  fi
   mkdir -p "$HOME/.hopd"
   # A fresh move starts fresh: forget an old STOP from the phone and the phones paired before.
   # Quick tunnels get a new address each time, so those phones couldn't reach this one anyway.
