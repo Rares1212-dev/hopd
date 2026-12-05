@@ -3,15 +3,18 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { claudeSession } from './claude.js';
+import { claudeSession, planPrompt } from './claude.js';
 import { createBridge } from './bridge.js';
 import { approvals } from './approvals.js';
 import { devices } from './devices.js';
 import { activityLog } from './activity.js';
-import { transcriptFile } from './transcript.js';
+import { transcriptFile, lastReply } from './transcript.js';
+import { pushStore } from './push.js';
+import { watcher } from './notify.js';
 
 const HOOK = fileURLToPath(new URL('../bin/hopd-hook.js', import.meta.url));
 const PAGE = fileURLToPath(new URL('./phone.html', import.meta.url));
+const WORKER = fileURLToPath(new URL('./sw.js', import.meta.url));
 
 // Claude Code loads this with --settings, so every tool call goes through the approval hook.
 function writeSettings(home) {
@@ -34,16 +37,21 @@ export async function serve({ project, id, port = 8787, home = path.join(os.home
     settings: writeSettings(home),
     path: searchPath,
   });
+  const pending = approvals(home);
+  const push = pushStore(home);
+  const transcript = () => {
+    const file = transcriptFile(configDir, project, id);
+    return file ? fs.readFileSync(file, 'utf8') : null;
+  };
   const server = createBridge({
     devices: devices(home),
     activity: activityLog(home),
     claude,
-    approvals: approvals(home),
+    approvals: pending,
     page: fs.readFileSync(PAGE, 'utf8'),
-    transcript: () => {
-      const file = transcriptFile(configDir, project, id);
-      return file ? fs.readFileSync(file, 'utf8') : null;
-    },
+    worker: fs.readFileSync(WORKER, 'utf8'),
+    push,
+    transcript,
   });
   await new Promise((resolve, reject) => server.once('error', reject).listen(port, '127.0.0.1', resolve));
 
@@ -53,6 +61,20 @@ export async function serve({ project, id, port = 8787, home = path.join(os.home
   };
   await keepAlive();
   const timer = setInterval(keepAlive, 30_000);
-  server.on('close', () => clearInterval(timer));
+
+  // Buzz the phone when Claude needs it or is done, so nobody has to keep the page open.
+  const look = watcher();
+  const notifier = setInterval(() => {
+    if (!push.count()) return;
+    const screen = claude.screen();
+    const due = look({
+      busy: /esc to interrupt/i.test(screen),
+      pending: pending.pending(),
+      plan: planPrompt(screen),
+      lastReply: () => lastReply(transcript() ?? ''),
+    });
+    for (const message of due) push.send(message).catch(() => {});
+  }, 3000);
+  server.on('close', () => { clearInterval(timer); clearInterval(notifier); });
   return server;
 }

@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0d1117">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.json">
 <title>Hopd</title>
 <style>
   :root { --bg:#0d1117; --panel:#161b22; --line:#262c36; --text:#e6edf3; --dim:#8b949e;
@@ -43,6 +45,11 @@
   #tools button { background:var(--panel); color:var(--dim); padding:7px 12px; font-size:14px; }
   #mode.on { color:var(--amber); }
   #esc { display:none; margin-left:auto; color:var(--text); }
+  #bell.on { color:var(--green); }
+  #plan { padding:0 12px; }
+  .plan-text { max-height:45vh; overflow-y:auto; white-space:pre-wrap; overflow-wrap:anywhere; background:#0b0f14;
+               padding:10px 12px; border-radius:8px; font-size:14px; margin:8px 0; }
+  .choice { display:block; width:100%; margin:6px 0; padding:13px; color:#fff; font-weight:700; text-align:left; }
   footer { display:flex; gap:8px; padding:10px 12px; border-top:1px solid var(--line);
            padding-bottom:max(10px, env(safe-area-inset-bottom)); }
   textarea { flex:1; resize:none; height:48px; background:var(--panel); color:var(--text); border:1px solid var(--line);
@@ -78,9 +85,11 @@
 <main id="log"></main>
 <div id="banner"><p>Claude is stopped.</p><button id="start">Start Claude</button></div>
 <div id="signin"></div>
+<div id="plan"></div>
 <div id="asks"></div>
 <div id="tools">
   <button id="mode">Mode: …</button>
+  <button id="bell">🔔 Notify me</button>
   <button id="esc">Interrupt</button>
 </div>
 <footer>
@@ -206,6 +215,44 @@ function renderAsks(asks) {
   }));
 }
 
+// Claude's plan, with the choices its approval screen offers. A digit picks one at once; the
+// "what to change" choice takes your words, typed on its line and sent with Enter.
+let planKey = "";
+function renderPlan(plan) {
+  const key = plan ? plan.text + "|" + plan.options.map(o => o.key + o.label).join() : "";
+  if (key === planKey) return;
+  planKey = key;
+  if (!plan) return $("plan").replaceChildren();
+  const card = el("div", "ask");
+  const title = el("div");
+  title.append(el("b", "", "Plan ready"));
+  card.append(title, el("div", "plan-text", plan.text || "Open the terminal to read the plan."));
+  const lock = () => card.querySelectorAll("button, textarea").forEach(b => { b.disabled = true; });
+  const choose = async (keys, text) => {
+    lock();
+    try {
+      await api("/api/keys", { keys });
+      if (text) await api("/api/type", { text, enter: true });
+    } catch (e) { alert(e.message); planKey = ""; }
+    refresh();
+  };
+  plan.options.filter(o => !o.feedback).forEach((o, i) => {
+    const b = el("button", (i === 0 ? "yes" : "no") + " choice", o.label);
+    b.onclick = () => choose([o.key]);
+    card.append(b);
+  });
+  const change = plan.options.find(o => o.feedback);
+  if (change) {
+    const note = el("textarea");
+    note.placeholder = "What should change?";
+    note.style.cssText = "width:100%;height:60px;margin:10px 0 0";
+    const ask = el("button", "no choice", "Ask for changes");
+    ask.onclick = () => (note.value.trim() ? choose([change.key], note.value.trim()) : note.focus());
+    card.append(note, ask);
+  }
+  $("plan").replaceChildren(card);
+}
+
 let signInUrl = null;
 function renderSignIn(info) {
   const box = $("signin");
@@ -248,7 +295,8 @@ async function refresh() {
     $("banner").style.display = s.running ? "none" : "block";
     $("send").disabled = sending;
     if (!outbox) lastSeen = s.messages.length ? s.messages[s.messages.length - 1].n : -1;
-    renderMessages(s.messages, s.busy && s.pending.length === 0);
+    renderMessages(s.messages, s.busy && s.pending.length === 0 && !s.plan);
+    renderPlan(s.plan);
     renderAsks(s.pending);
     renderSignIn(s.signIn);
     $("term-wait").style.display = s.pending.length ? "block" : "none";
@@ -278,6 +326,37 @@ const MODES = { normal: "manual", accept: "accept edits", plan: "plan", auto: "a
 const press = async keys => { try { await api("/api/keys", { keys }); } catch (e) { alert(e.message); } setTimeout(refresh, 400); };
 $("mode").onclick = () => press(["BTab"]);
 $("esc").onclick = () => press(["Escape"]);
+
+// Notifications: the page subscribes this phone, and the server buzzes it when Claude needs you or is done.
+const pushReady = "serviceWorker" in navigator && "PushManager" in window;
+const keyBytes = key => Uint8Array.from(atob(key.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
+async function subscribe() {
+  const reg = await navigator.serviceWorker.register(base + "/sw.js");
+  const { key } = await api("/api/push");
+  let sub = await reg.pushManager.getSubscription();
+  // A subscription made for an older server key would be refused; start over with the current one.
+  if (sub && new Uint8Array(sub.options.applicationServerKey ?? []).join() !== keyBytes(key).join()) {
+    await sub.unsubscribe();
+    sub = null;
+  }
+  sub ??= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(key) });
+  await api("/api/push", { subscription: sub.toJSON(), origin: location.origin });
+  $("bell").textContent = "🔔 On";
+  $("bell").classList.add("on");
+}
+$("bell").onclick = async () => {
+  if (!pushReady) {
+    return alert(/iPhone|iPad/.test(navigator.userAgent)
+      ? "On iPhone, notifications need Hopd on the Home Screen: tap Share, then Add to Home Screen, open Hopd from there and tap this again."
+      : "This browser can't show notifications.");
+  }
+  try {
+    if (await Notification.requestPermission() !== "granted") return alert("Notifications are blocked for this page in the browser settings.");
+    await subscribe();
+  } catch (e) { alert("Could not turn on notifications: " + e.message); }
+};
+// Already allowed: renew quietly, in case the server or the browser forgot the subscription.
+if (pushReady && Notification.permission === "granted") subscribe().catch(() => {});
 $("text").addEventListener("keydown", e => {
   if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendMessage(); }
 });

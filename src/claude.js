@@ -15,6 +15,19 @@ export function modeOf(screen) {
   return found ? found[1].split(' ')[0].toLowerCase() : 'normal';
 }
 
+// Claude Code's "Ready to code?" screen: the numbered choices it offers for a finished plan.
+// A digit picks one at once; the "what to change" one then takes typed feedback and Enter.
+export function planPrompt(screen) {
+  const at = screen.lastIndexOf('Would you like to proceed?');
+  if (at < 0 || !screen.includes("Here is Claude's plan")) return null;
+  const options = [];
+  for (const line of screen.slice(at).split('\n')) {
+    const found = /^\s*(?:❯\s*)?([1-9])\.\s+(.+?)\s*$/.exec(line);
+    if (found) options.push({ key: found[1], label: found[2], feedback: /what to change/i.test(found[2]) });
+  }
+  return options.length ? { options } : null;
+}
+
 // `killed` is a flag file: while it exists the approval hook denies every tool call.
 export function claudeSession({ project, id, killed, name = 'hopd-claude', command = 'claude', settings = null, path: searchPath = null }) {
   const tmux = (...args) => spawnSync('tmux', args, { encoding: 'utf8' });

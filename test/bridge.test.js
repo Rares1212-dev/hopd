@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createBridge } from '../src/bridge.js';
-import { modeOf } from '../src/claude.js';
+import { modeOf, planPrompt } from '../src/claude.js';
 import { approvals } from '../src/approvals.js';
 import { devices } from '../src/devices.js';
 import { activityLog } from '../src/activity.js';
@@ -174,4 +174,38 @@ test('a revoked phone is locked out at once', async () => {
   assert.ok(store.revoke(id));
   assert.equal((await get('/api/state', other.cookie)).status, 404);
   assert.equal((await get('/api/state')).status, 200, 'the other phone keeps working');
+});
+
+test('reads the plan approval screen', () => {
+  const screen = [
+    '   Ready to code?',
+    "   Here is Claude's plan:",
+    '   Plan: create hello.txt',
+    '   1. Write hello.txt containing hi.',
+    '   Would you like to proceed?',
+    '   ❯ 1. Yes, and use auto mode',
+    '     2. Yes, manually approve edits',
+    '     3. Tell Claude what to change',
+    '        shift+tab to approve with this feedback',
+  ].join('\n');
+  assert.deepEqual(planPrompt(screen).options, [
+    { key: '1', label: 'Yes, and use auto mode', feedback: false },
+    { key: '2', label: 'Yes, manually approve edits', feedback: false },
+    { key: '3', label: 'Tell Claude what to change', feedback: true },
+  ]);
+  assert.equal(planPrompt('❯ \n  ? for shortcuts'), null);
+  assert.equal(planPrompt('Would you like to proceed?\n 1. Yes'), null, 'only the plan screen');
+});
+
+test('the state has no plan when none is waiting', async () => {
+  assert.equal((await (await get('/api/state')).json()).plan, null);
+});
+
+test('the manifest is public; push needs a pairing and a real subscription', async () => {
+  const manifest = await fetch(`${base}/manifest.json`);
+  assert.equal(manifest.status, 200);
+  assert.equal((await manifest.json()).display, 'standalone');
+  assert.equal((await fetch(`${base}/api/push`)).status, 404);
+  assert.equal((await get('/api/push')).status, 400, 'this bridge has no push store');
+  assert.equal((await post('/api/push', { subscription: { endpoint: 'https://evil.example' } })).status, 400);
 });

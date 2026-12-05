@@ -6,7 +6,7 @@ export default [
     languageOptions: {
       ecmaVersion: 2024,
       sourceType: 'module',
-      globals: { process: 'readonly', console: 'readonly', Buffer: 'readonly', URL: 'readonly', fetch: 'readonly', setInterval: 'readonly', clearInterval: 'readonly' },
+      globals: { process: 'readonly', console: 'readonly', Buffer: 'readonly', URL: 'readonly', fetch: 'readonly', setInterval: 'readonly', clearInterval: 'readonly', AbortSignal: 'readonly' },
     },
     rules: {
       'no-unused-vars': ['error', { argsIgnorePattern: '^_' }],
@@ -14,5 +14,9 @@ export default [
       eqeqeq: 'error',
       'no-var': 'error',
     },
+  },
+  {
+    files: ['src/sw.js'],
+    languageOptions: { sourceType: 'script', globals: { self: 'readonly' } },
   },
 ];

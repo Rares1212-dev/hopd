@@ -42,6 +42,25 @@ export function parseMessages(text, limit = 60) {
   return out.map((m, n) => ({ ...m, n })).slice(-limit);
 }
 
+// The plan text of Claude's latest ExitPlanMode call, which is what its approval screen shows.
+export function lastPlan(text) {
+  let plan = null;
+  for (const line of text.split('\n')) {
+    if (!line.includes('"ExitPlanMode"')) continue;
+    let entry;
+    try { entry = JSON.parse(line); } catch { continue; }
+    for (const block of blocksOf(entry)) {
+      if (block.type === 'tool_use' && block.name === 'ExitPlanMode' && typeof block.input?.plan === 'string') plan = block.input.plan;
+    }
+  }
+  return plan;
+}
+
+// The last thing Claude said, for the "done" notification.
+export function lastReply(text) {
+  return parseMessages(text).filter(m => m.role === 'assistant').pop()?.text ?? '';
+}
+
 // Claude Code's MCP sign-in screen: the service and the URL to open on the phone.
 export function signInPrompt(screen) {
   if (!screen.includes('paste the URL from your browser')) return null;

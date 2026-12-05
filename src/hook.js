@@ -1,6 +1,7 @@
 // Claude Code PreToolUse hook. Reading is free, editing inside the project is free,
 // everything else waits for a yes or no from the phone.
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -30,6 +31,14 @@ const guarded = file => {
   return parts.includes('.claude') || parts.includes('.git') || name.startsWith('.env') || name === '.mcp.json';
 };
 
+// In plan mode Claude Code writes the plan to a markdown file of its own; nothing reads it as config.
+function planFile(file) {
+  const dir = path.join(process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'), 'plans');
+  const root = fs.existsSync(dir) ? fs.realpathSync(dir) : dir;
+  const rel = path.relative(root, realPath(path.resolve(file)));
+  return file.endsWith('.md') && rel !== '' && !rel.startsWith('..') && !rel.includes(path.sep) && !path.isAbsolute(rel);
+}
+
 // Shell commands that only look at things. Anything the shell could turn into something else
 // (redirects, substitutions, variables, escapes, background jobs) sends the command to the phone.
 const LOOK = new Set(['ls', 'pwd', 'cd', 'cat', 'head', 'tail', 'wc', 'echo', 'grep', 'rg', 'find', 'tree', 'stat',
@@ -56,9 +65,12 @@ export function quickDecision(event, killed) {
   const input = event.tool_input ?? {};
   if (SAFE.has(tool)) return ['allow', 'read-only'];
   if (tool === 'Bash' && readOnlyCommand(input.command)) return ['allow', 'read-only command'];
+  // Claude Code asks about a plan on its own screen whatever a hook says; the phone answers it there.
+  if (tool === 'ExitPlanMode') return ['allow', 'plan goes to its approval screen'];
   if (EDITS.has(tool)) {
     const file = input.file_path || input.notebook_path || '';
     if (file && !guarded(file) && inside(file, event.cwd || process.cwd())) return ['allow', 'edit inside the project'];
+    if (file && planFile(file)) return ['allow', 'plan file'];
   }
   return null;
 }

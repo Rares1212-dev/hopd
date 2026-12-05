@@ -39,6 +39,7 @@ export function describe({ ts, event, ...d }) {
     paired: () => `a phone was paired (${d.label})`,
     'pair refused': () => `a spent or wrong pairing link was opened (from ${d.from})`,
     revoked: () => `phone ${d.id} was removed`,
+    'notifications on': () => 'a phone turned on notifications',
   }[event];
   return `${ts.slice(0, 16).replace('T', ' ')}  ${what ? what() : event}`;
 }

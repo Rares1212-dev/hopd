@@ -162,3 +162,21 @@ test('the hook speaks Claude Code\'s format and fails closed on garbage', async 
   const broken = await runHook('{not json', home);
   assert.equal(broken.permissionDecision, 'deny');
 });
+
+test('plans go to their approval screen, and plan files need no answer', () => {
+  const { project } = setup();
+  const config = path.join(project, '..', 'config');
+  fs.mkdirSync(path.join(config, 'plans'), { recursive: true });
+  const before = process.env.CLAUDE_CONFIG_DIR;
+  process.env.CLAUDE_CONFIG_DIR = config;
+  try {
+    assert.equal(quickDecision(event(project, 'ExitPlanMode', { plan: '# Plan' }), false)[0], 'allow');
+    assert.equal(quickDecision(event(project, 'ExitPlanMode'), true)[0], 'deny', 'the stop switch still wins');
+    assert.equal(quickDecision(event(project, 'Write', { file_path: path.join(config, 'plans', 'neat-plan.md') }), false)[0], 'allow');
+    for (const file of [path.join(config, 'plans', 'x.sh'), path.join(config, 'plans', 'deep', 'x.md'), path.join(config, 'settings.md'), path.join(config, 'plans', '..', 'settings.json')]) {
+      assert.equal(quickDecision(event(project, 'Write', { file_path: file }), false), null, file);
+    }
+  } finally {
+    if (before === undefined) delete process.env.CLAUDE_CONFIG_DIR; else process.env.CLAUDE_CONFIG_DIR = before;
+  }
+});

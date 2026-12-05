@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseMessages, signInPrompt } from '../src/transcript.js';
+import { parseMessages, signInPrompt, lastPlan, lastReply } from '../src/transcript.js';
 
 const line = obj => JSON.stringify(obj);
 
@@ -44,4 +44,13 @@ test('reads the MCP sign-in screen, joining a wrapped URL', () => {
     url: 'https://example.com/oauth?client=abc&redirect=http%3A%2F%2Flocalhost',
   });
   assert.equal(signInPrompt('just the normal prompt ❯'), null);
+});
+
+test('finds the latest plan and the last reply', () => {
+  const plan = text => line({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'ExitPlanMode', input: { plan: text } }] } });
+  const text = [plan('# First'), line({ type: 'assistant', message: { content: 'Changed it.' } }), plan('# Second'), 'not json'].join('\n');
+  assert.equal(lastPlan(text), '# Second');
+  assert.equal(lastPlan(line({ type: 'user', message: { content: 'hi' } })), null);
+  assert.equal(lastReply(text), 'Changed it.');
+  assert.equal(lastReply(''), '');
 });

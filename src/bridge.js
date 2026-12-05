@@ -2,9 +2,9 @@
 // Only paired phones get in; see devices.js.
 import http from 'node:http';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { parseMessages, signInPrompt } from './transcript.js';
+import { parseMessages, signInPrompt, lastPlan } from './transcript.js';
 import { deviceLabel } from './devices.js';
-import { KEYS, modeOf } from './claude.js';
+import { KEYS, modeOf, planPrompt } from './claude.js';
 
 const MAX_BODY = 16_000;
 const HEADERS = {
@@ -15,8 +15,11 @@ const HEADERS = {
 
 // The page talks only to this server and can't be framed or load anything from elsewhere.
 const PAGE_HEADERS = {
-  'Content-Security-Policy': "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+  'Content-Security-Policy': "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
 };
+
+// Served to anyone: they hold nothing private, and browsers fetch them without the pairing cookie.
+const MANIFEST = JSON.stringify({ name: 'Hopd', short_name: 'Hopd', start_url: '/', display: 'standalone', background_color: '#0d1117', theme_color: '#0d1117' });
 
 const COOKIE = 'hopd';
 const NOT_PAIRED = 'This phone is not paired. Run "hopd phone" on your laptop and open the new link.';
@@ -52,13 +55,15 @@ function readJson(req) {
 /**
  * claude: the session from claude.js. transcript: () => the transcript text or null.
  * approvals: { pending(), decide(id, decision) }. devices: from devices.js. activity: from activity.js.
- * page: the phone page's HTML.
+ * page: the phone page's HTML. worker: its service worker. push: from push.js, for notifications.
  */
-export function createBridge({ devices, activity, claude, transcript, approvals, page }) {
+export function createBridge({ devices, activity, claude, transcript, approvals, page, worker = '', push = null }) {
   const state = () => {
     const screen = claude.screen();
     const text = transcript();
+    const plan = planPrompt(screen);
     return {
+      plan: plan && { ...plan, text: (text && lastPlan(text)) ?? '' },
       running: claude.running(),
       busy: /esc to interrupt/i.test(screen),
       mode: modeOf(screen),
@@ -109,6 +114,14 @@ export function createBridge({ devices, activity, claude, transcript, approvals,
       activity.add('stop');
       return claude.stop();
     },
+    'GET /api/push': () => {
+      if (!push) throw new BadRequest('notifications are not set up');
+      return { key: push.publicKey() };
+    },
+    'POST /api/push': body => {
+      if (!push?.subscribe(body.subscription, body.origin)) throw new BadRequest('bad subscription');
+      activity.add('notifications on');
+    },
     'POST /api/decide': body => {
       const id = String(body.id ?? '');
       if (body.answers !== undefined) {
@@ -127,6 +140,8 @@ export function createBridge({ devices, activity, claude, transcript, approvals,
       res.end(typeof body === 'string' ? body : JSON.stringify(body));
     };
     const url = (req.url ?? '').split('?')[0];
+    if (req.method === 'GET' && url === '/manifest.json') return send(200, MANIFEST, 'application/manifest+json');
+    if (req.method === 'GET' && url === '/sw.js' && worker) return send(200, worker, 'text/javascript; charset=utf-8');
     const pairing = /^\/pair\/([\w-]{1,64})$/.exec(url);
     if (pairing && req.method === 'GET') {
       // A phone that is already paired just goes in, and leaves the code for another phone.
