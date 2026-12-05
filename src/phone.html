@@ -39,6 +39,10 @@
   .row { display:flex; gap:10px; }
   .row button { flex:1; padding:14px; font-size:18px; font-weight:700; color:#fff; }
   .yes { background:var(--green); } .no { background:#30363d; }
+  #tools { display:flex; gap:8px; padding:8px 12px 0; }
+  #tools button { background:var(--panel); color:var(--dim); padding:7px 12px; font-size:14px; }
+  #mode.on { color:var(--amber); }
+  #esc { display:none; margin-left:auto; color:var(--text); }
   footer { display:flex; gap:8px; padding:10px 12px; border-top:1px solid var(--line);
            padding-bottom:max(10px, env(safe-area-inset-bottom)); }
   textarea { flex:1; resize:none; height:48px; background:var(--panel); color:var(--text); border:1px solid var(--line);
@@ -75,6 +79,10 @@
 <div id="banner"><p>Claude is stopped.</p><button id="start">Start Claude</button></div>
 <div id="signin"></div>
 <div id="asks"></div>
+<div id="tools">
+  <button id="mode">Mode: …</button>
+  <button id="esc">Interrupt</button>
+</div>
 <footer>
   <textarea id="text" placeholder="Message Claude…" enterkeyhint="send"></textarea>
   <button id="send">Send</button>
@@ -244,6 +252,9 @@ async function refresh() {
     renderAsks(s.pending);
     renderSignIn(s.signIn);
     $("term-wait").style.display = s.pending.length ? "block" : "none";
+    $("mode").textContent = "Mode: " + (MODES[s.mode] || s.mode);
+    $("mode").classList[s.mode === "normal" ? "remove" : "add"]("on");
+    $("esc").style.display = s.busy ? "block" : "none";
   } catch (e) {
     $("status").textContent = "offline";
   }
@@ -261,6 +272,12 @@ async function sendMessage() {
   sending = false; refresh();
 }
 $("send").onclick = sendMessage;
+
+// Labels for the permission modes; shift+Tab in Claude Code moves to the next one.
+const MODES = { normal: "manual", accept: "accept edits", plan: "plan", auto: "auto", bypass: "bypass" };
+const press = async keys => { try { await api("/api/keys", { keys }); } catch (e) { alert(e.message); } setTimeout(refresh, 400); };
+$("mode").onclick = () => press(["BTab"]);
+$("esc").onclick = () => press(["Escape"]);
 $("text").addEventListener("keydown", e => {
   if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendMessage(); }
 });

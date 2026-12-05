@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createBridge } from '../src/bridge.js';
+import { modeOf } from '../src/claude.js';
 import { approvals } from '../src/approvals.js';
 import { devices } from '../src/devices.js';
 import { activityLog } from '../src/activity.js';
@@ -92,7 +93,16 @@ test('serves the page and the state', async () => {
   assert.match(page.headers.get('content-security-policy'), /frame-ancestors 'none'/);
   const state = await (await get('/api/state')).json();
   assert.equal(state.busy, true);
+  assert.equal(state.mode, 'normal');
   assert.deepEqual(state.messages, [{ role: 'user', text: 'hi', n: 0 }]);
+});
+
+test('reads the permission mode off the screen', () => {
+  assert.equal(modeOf('❯ \n  ⏵⏵ auto mode on (shift+tab to cycle)'), 'auto');
+  assert.equal(modeOf('  ⏸ plan mode on (shift+tab to cycle)'), 'plan');
+  assert.equal(modeOf('  ⏵⏵ accept edits on (shift+tab to cycle)'), 'accept');
+  assert.equal(modeOf('  ⏸ manual mode on · ? for shortcuts'), 'normal');
+  assert.equal(modeOf('  ? for shortcuts'), 'normal');
 });
 
 test('presses only safe keys in the terminal', async () => {

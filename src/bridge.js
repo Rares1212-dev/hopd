@@ -4,7 +4,7 @@ import http from 'node:http';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { parseMessages, signInPrompt } from './transcript.js';
 import { deviceLabel } from './devices.js';
-import { KEYS } from './claude.js';
+import { KEYS, modeOf } from './claude.js';
 
 const MAX_BODY = 16_000;
 const HEADERS = {
@@ -61,6 +61,7 @@ export function createBridge({ devices, activity, claude, transcript, approvals,
     return {
       running: claude.running(),
       busy: /esc to interrupt/i.test(screen),
+      mode: modeOf(screen),
       killed: claude.killed(),
       pending: approvals.pending(),
       signIn: signInPrompt(screen),

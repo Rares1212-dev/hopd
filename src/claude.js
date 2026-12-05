@@ -9,6 +9,12 @@ const PROMPT = '❯';
 // Keys the phone may press in the terminal. No Ctrl combinations: Ctrl+C or Ctrl+D would quit Claude.
 export const KEYS = new Set(['Up', 'Down', 'Left', 'Right', 'Enter', 'Escape', 'Tab', 'BTab', 'Space', 'BSpace', '1', '2', '3', '4', '5', '6', '7', '8', '9']);
 
+// The permission mode Claude Code shows under its input box; shift+Tab cycles through them.
+export function modeOf(screen) {
+  const found = /(auto mode|plan mode|accept edits|bypass permissions) on/i.exec(screen);
+  return found ? found[1].split(' ')[0].toLowerCase() : 'normal';
+}
+
 // `killed` is a flag file: while it exists the approval hook denies every tool call.
 export function claudeSession({ project, id, killed, name = 'hopd-claude', command = 'claude', settings = null, path: searchPath = null }) {
   const tmux = (...args) => spawnSync('tmux', args, { encoding: 'utf8' });
