@@ -1,6 +1,5 @@
-// Web Push to the paired phones, with no service in between: the server signs each request with its
-// own VAPID key and encrypts the message for the phone (RFC 8291), so the browser's push service
-// only carries bytes it cannot read.
+// Web Push with no service of ours in between (VAPID, RFC 8291): the browser's push service
+// carries bytes it can't read.
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -8,7 +7,7 @@ import crypto from 'node:crypto';
 const b64 = buf => Buffer.from(buf).toString('base64url');
 const unb64 = text => Buffer.from(String(text), 'base64url');
 
-// Only the push services browsers actually use, so a stored endpoint can't point the server anywhere else.
+// So a stored endpoint can't point the server anywhere else.
 const PUSH_HOSTS = [/^fcm\.googleapis\.com$/, /(^|\.)push\.apple\.com$/, /(^|\.)push\.services\.mozilla\.com$/, /(^|\.)notify\.windows\.com$/];
 
 export function validSubscription(sub) {
@@ -20,7 +19,7 @@ export function validSubscription(sub) {
     && key.length === 65 && key[0] === 4 && auth.length === 16;
 }
 
-// The aes128gcm body for one phone: salt, record size, our one-time public key, then the ciphertext.
+// aes128gcm: salt, record size, our one-time public key, ciphertext.
 export function encrypt(payload, { p256dh, auth }) {
   const phoneKey = unb64(p256dh);
   const ecdh = crypto.createECDH('prime256v1');
@@ -31,7 +30,7 @@ export function encrypt(payload, { p256dh, auth }) {
   const ikm = Buffer.from(crypto.hkdfSync('sha256', shared, unb64(auth), info, 32));
   const derive = (label, size) => Buffer.from(crypto.hkdfSync('sha256', ikm, salt, Buffer.from(`Content-Encoding: ${label}\0`), size));
   const cipher = crypto.createCipheriv('aes-128-gcm', derive('aes128gcm', 16), derive('nonce', 12));
-  // 0x02 marks the last (and only) record.
+  // 0x02: last record.
   const body = Buffer.concat([cipher.update(Buffer.concat([Buffer.from(payload), Buffer.from([2])])), cipher.final(), cipher.getAuthTag()]);
   const header = Buffer.alloc(21);
   salt.copy(header);
@@ -40,7 +39,6 @@ export function encrypt(payload, { p256dh, auth }) {
   return Buffer.concat([header, ownKey, body]);
 }
 
-// `Authorization: vapid t=…, k=…`: a short-lived ES256 token for the push service's origin.
 export function vapidAuth(endpoint, { privateKey, publicKey }, subject, now = Date.now()) {
   const head = b64(JSON.stringify({ typ: 'JWT', alg: 'ES256' }));
   const claims = b64(JSON.stringify({ aud: new URL(endpoint).origin, exp: Math.floor(now / 1000) + 12 * 3600, sub: subject }));
@@ -74,7 +72,7 @@ export function pushStore(home, { post = fetch } = {}) {
     return found;
   }
 
-  // One subscription per endpoint. `origin` is the page's address; push services want it as the contact.
+  // Push services want a contact; the page's address will do.
   function subscribe(sub, origin) {
     if (!validSubscription(sub)) return false;
     const subs = read(subsFile, []).filter(s => s.endpoint !== sub.endpoint);
@@ -83,7 +81,6 @@ export function pushStore(home, { post = fetch } = {}) {
     return true;
   }
 
-  // Sends to every phone; subscriptions the push service says are gone are dropped.
   async function send(message) {
     const subs = read(subsFile, []);
     if (!subs.length) return 0;
@@ -113,7 +110,6 @@ export function pushStore(home, { post = fetch } = {}) {
     return delivered;
   }
 
-  // A phone that turned notifications off.
   const unsubscribe = endpoint => write(subsFile, read(subsFile, []).filter(s => s.endpoint !== endpoint));
 
   return { publicKey: () => keys().publicKey, subscribe, unsubscribe, send, count: () => read(subsFile, []).length };

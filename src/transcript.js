@@ -1,4 +1,3 @@
-// What the phone shows: the conversation as messages, and the sign-in screen when an MCP server asks for one.
 import fs from 'node:fs';
 import path from 'node:path';
 import { slugOf } from './paths.js';
@@ -23,9 +22,8 @@ const tag = (body, name) => new RegExp(`<${name}>([\\s\\S]*?)</${name}>`).exec(b
 const ANSI = new RegExp(`${String.fromCharCode(27)}\\[[\\d;]*m`, 'g');
 const plain = s => s.replace(ANSI, '').trim();
 
-// A rewind keeps the old messages in the file and starts a new branch from an earlier one, so the
-// conversation is the chain of parents from the latest entry. A compaction starts a chain of its
-// own that points back with logicalParentUuid.
+// A rewind leaves the old messages in the file and branches from an earlier one, so the conversation
+// is the chain of parents from the latest entry. After a compaction the link is logicalParentUuid.
 function activeEntries(entries) {
   const byId = new Map(entries.filter(e => e.uuid).map(e => [e.uuid, e]));
   const leaf = entries.findLast(e => e.uuid && ['user', 'assistant', 'system'].includes(e.type));
@@ -35,14 +33,13 @@ function activeEntries(entries) {
   return entries.filter(e => !e.uuid || keep.has(e.uuid));
 }
 
-// Every message gets an absolute number `n`, so the phone can tell what is new even when only the tail is sent.
+// `n` lets the phone tell what is new when only the tail is sent.
 export function parseMessages(text, limit = 60) {
   const entries = [];
   for (const line of text.split('\n')) {
     try { entries.push(JSON.parse(line)); } catch { /* a partly written line */ }
   }
   const out = [];
-  // Slash commands are stored as tags: the command as typed, then what it printed. True when `body` was one.
   const command = body => {
     const name = tag(body, 'command-name');
     if (name) out.push({ role: 'user', text: [name, tag(body, 'command-args')].filter(Boolean).join(' ') });
@@ -52,7 +49,7 @@ export function parseMessages(text, limit = 60) {
   };
   for (const entry of activeEntries(entries)) {
     if (entry.type === 'system' && entry.subtype === 'compact_boundary') out.push({ role: 'note', text: 'conversation compacted' });
-    // Commands that only show something (/context, /usage) are logged as system entries.
+    // /context, /usage and other display-only commands.
     if (entry.type === 'system' && entry.subtype === 'local_command' && typeof entry.content === 'string') command(entry.content);
     if (!['user', 'assistant'].includes(entry.type) || entry.isSidechain || entry.isMeta || entry.isCompactSummary) continue;
     for (const block of blocksOf(entry)) {
@@ -63,7 +60,7 @@ export function parseMessages(text, limit = 60) {
       if (block.type !== 'text') continue;
       const body = (block.text || '').trim();
       if (command(body)) continue;
-      // Other wrappers and reminders start with a tag; they are not part of the conversation.
+      // Reminders and other wrappers.
       if (!body || body.startsWith('<') || body === 'No response requested.') continue;
       if (body.startsWith('[Request interrupted')) out.push({ role: 'note', text: 'interrupted' });
       else out.push({ role: entry.type, text: body });
@@ -72,7 +69,6 @@ export function parseMessages(text, limit = 60) {
   return out.map((m, n) => ({ ...m, n })).slice(-limit);
 }
 
-// The plan text of Claude's latest ExitPlanMode call, which is what its approval screen shows.
 export function lastPlan(text) {
   let plan = null;
   for (const line of text.split('\n')) {
@@ -86,12 +82,10 @@ export function lastPlan(text) {
   return plan;
 }
 
-// The last thing Claude said, for the "done" notification.
 export function lastReply(text) {
   return parseMessages(text).filter(m => m.role === 'assistant').pop()?.text ?? '';
 }
 
-// Claude Code's MCP sign-in screen: the service and the URL to open on the phone.
 export function signInPrompt(screen) {
   if (!screen.includes('paste the URL from your browser')) return null;
   const start = screen.indexOf('https://');

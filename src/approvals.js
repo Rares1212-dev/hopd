@@ -17,15 +17,12 @@ export function approvals(home) {
       .flatMap(n => {
         try {
           const request = JSON.parse(fs.readFileSync(path.join(pendingDir, n), 'utf8'));
-          // What "Yes, always" would trust, shown on the button so the phone knows before it taps.
           return [{ ...request, always: ruleFor(request.tool, request.input)?.label ?? null }];
         } catch { return []; }
       })
       .sort((a, b) => a.ts - b.ts);
   }
 
-  // false when there is no such request (already answered, timed out, or made up).
-  // "always" allows this one and trusts the same kind of request from now on.
   function decide(id, decision) {
     if (!REQUEST_ID.test(id) || !['allow', 'deny', 'always'].includes(decision)) return false;
     let request;
@@ -40,7 +37,7 @@ export function approvals(home) {
     return true;
   }
 
-  // Answers to a multiple-choice question from Claude: { "question text": "chosen label or own words" }.
+  // { "question text": "chosen label or own words" }
   function answer(id, answers) {
     if (!REQUEST_ID.test(id) || !answers || typeof answers !== 'object' || Array.isArray(answers)) return false;
     const file = path.join(pendingDir, `${id}.json`);

@@ -1,4 +1,4 @@
-// Claude Code running in a tmux session on the server, so it outlives any connection.
+// Claude Code in a tmux session on the server, so it outlives any connection.
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -6,23 +6,20 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { check } from './transport.js';
 
 const PROMPT = '❯';
-// Keys the phone may press in the terminal. No Ctrl combinations: Ctrl+C or Ctrl+D would quit Claude.
+// No Ctrl combinations: Ctrl+C or Ctrl+D would quit Claude.
 export const KEYS = new Set(['Up', 'Down', 'Left', 'Right', 'PPage', 'NPage', 'Enter', 'Escape', 'Tab', 'BTab', 'Space', 'BSpace', '1', '2', '3', '4', '5', '6', '7', '8', '9']);
 
-// Claude Code shows "esc to interrupt" under its input box while it works. On a phone-narrow
-// screen the line is cut short ("· esc to interru"), so only its start is matched.
+// On a narrow screen the hint is cut short ("· esc to interru").
 export function isBusy(screen) {
   return /esc to interrupt/i.test(screen) || /(^|·)\s*esc to( i|…|$)/im.test(screen);
 }
 
-// The permission mode Claude Code shows under its input box; shift+Tab cycles through them.
 export function modeOf(screen) {
   const found = /(auto mode|plan mode|accept edits|bypass permissions) on/i.exec(screen);
   return found ? found[1].split(' ')[0].toLowerCase() : 'normal';
 }
 
-// Claude Code's "Ready to code?" screen: the numbered choices it offers for a finished plan.
-// A digit picks one at once; the "what to change" one then takes typed feedback and Enter.
+// The "Ready to code?" screen. A digit picks a choice at once; "what to change" then wants typed feedback.
 export function planPrompt(screen) {
   const at = screen.lastIndexOf('Would you like to proceed?');
   if (at < 0 || !screen.includes("Here is Claude's plan")) return null;
@@ -34,18 +31,15 @@ export function planPrompt(screen) {
   return options.length ? { options } : null;
 }
 
-// Any other menu Claude Code shows (/model, /effort, rewind…): a box that starts with a ▔ line and
-// ends with a hint like "Esc to cancel". Numbered choices come with their label and which one the
-// cursor is on; the phone moves the cursor there and presses Enter.
+// Other menus (/model, /effort, rewind) sit in a box under a ▔ line and end with "Esc to cancel".
 export function menuPrompt(screen) {
   const lines = screen.split('\n');
   const top = lines.findLastIndex(l => /^\s*▔{8,}\s*$/.test(l));
   if (top < 0) return null;
   const box = lines.slice(top + 1);
-  // On a narrow screen the hint wraps ("… · Esc" / "to cancel"), so it is looked for across lines.
+  // The hint wraps on a narrow screen.
   if (!/esc\s+to\s+(cancel|close|exit|go back)/i.test(box.join(' '))) return null;
-  const end = box.findLastIndex(l => l.trim());
-  const shown = box.slice(0, end + 1).map(l => l.replace(/\s+$/, ''));
+  const shown = box.slice(0, box.findLastIndex(l => l.trim()) + 1).map(l => l.trimEnd());
   const options = [];
   for (const line of shown) {
     const found = /^\s*(❯\s*)?(\d{1,2})\.\s+(.+)$/.exec(line);
@@ -60,26 +54,27 @@ export function menuPrompt(screen) {
   };
 }
 
-// The text in Claude Code's input box: what sits between the last two ─── rules, without the ❯.
-// Suggestions and menu cursors also start with ❯, but they are outside the box. null when the box
-// is not on screen (a menu or dialog has taken its place).
+// The input box lies between the last two ─── rules. Suggestions and menu cursors also start
+// with ❯, so they can't be told apart without the rules. null while a menu covers the box.
 export function inputBox(screen) {
   const lines = screen.split('\n');
   const rules = lines.flatMap((l, i) => (/^─{10,}\s*$/.test(l) ? [i] : []));
   if (rules.length < 2) return null;
   const inside = lines.slice(rules.at(-2) + 1, rules.at(-1));
   if (!inside[0]?.startsWith(PROMPT)) return null;
-  return inside.map((l, i) => (i ? l : l.slice(PROMPT.length))).join('\n').trim();
+  inside[0] = inside[0].slice(PROMPT.length);
+  return inside.join('\n').trim();
 }
+
 const flat = s => s.replace(/\s+/g, ' ').trim();
 
-// `killed` is a flag file: while it exists the approval hook denies every tool call.
+// While the `killed` file exists the approval hook denies every tool call.
 export function claudeSession({ project, id, killed, name = 'hopd-claude', command = 'claude', settings = null, path: searchPath = null }) {
   const tmux = (...args) => spawnSync('tmux', args, { encoding: 'utf8' });
-  // The phone sets the size so Claude Code lays its screen out for it; kept for restarts.
   const size = { cols: 120, rows: 40 };
   const running = () => tmux('has-session', '-t', name).status === 0;
   const screen = () => (running() ? tmux('capture-pane', '-p', '-t', name).stdout : '');
+  const pid = () => (running() ? Number(tmux('display-message', '-p', '-t', name, '#{pane_pid}').stdout.trim()) || null : null);
 
   async function start() {
     if (running()) return;
@@ -94,20 +89,19 @@ export function claudeSession({ project, id, killed, name = 'hopd-claude', comma
     const line = text.replace(/\s*\n\s*/g, ' ').trim();
     if (!line) return;
     await start();
-    // Text left in the input box (a rewind puts the old message back there) would join this one.
+    // A rewind leaves the old message in the box.
     if (inputBox(screen())) tmux('send-keys', '-t', name, 'C-u');
     check(tmux('send-keys', '-t', name, '-l', line), 'tmux send-keys');
     await sleep(400);
-    // The TUI drops an Enter that arrives right after a paste or while it is still loading a
-    // resumed session, and the first Enter on a slash command only picks it from the suggestions.
-    // Press again for up to 20 seconds, but only while the text is still in the input box: an
-    // Enter that reached a menu (/model) would choose in it.
-    const probe = flat(line).slice(0, 30);
+    // Enter gets lost right after a paste or while a resumed session loads, and on a slash command
+    // the first one only picks it from the suggestions. Keep pressing while the text is still in
+    // the box, but never once a menu is open: Enter would choose in it.
+    const typed = flat(line).slice(0, 30);
     for (let i = 0; i < 25; i++) {
       tmux('send-keys', '-t', name, 'Enter');
       await sleep(800);
       const now = screen();
-      if (isBusy(now) || menuPrompt(now) || planPrompt(now) || !flat(inputBox(now) ?? '').includes(probe)) return;
+      if (isBusy(now) || menuPrompt(now) || planPrompt(now) || !flat(inputBox(now) ?? '').includes(typed)) return;
     }
   }
 
@@ -115,11 +109,11 @@ export function claudeSession({ project, id, killed, name = 'hopd-claude', comma
     fs.mkdirSync(path.dirname(killed), { recursive: true });
     fs.writeFileSync(killed, '');
     if (!running()) return;
-    const root = Number(tmux('display-message', '-p', '-t', name, '#{pane_pid}').stdout.trim());
-    const tree = root ? descendants(root) : [];
+    const tree = descendants(pid());
     tmux('kill-session', '-t', name);
-    // Children first, so nothing is left to respawn them.
-    for (const pid of tree) { try { process.kill(pid, 'SIGKILL'); } catch { /* already gone */ } }
+    for (const child of tree) {
+      try { process.kill(child, 'SIGKILL'); } catch { /* already gone */ }
+    }
   }
 
   function press(keys) {
@@ -129,7 +123,6 @@ export function claudeSession({ project, id, killed, name = 'hopd-claude', comma
     }
   }
 
-  // Text typed into the terminal as is, without Enter: for prompts that want words, not a choice.
   function type(text) {
     const line = String(text).replace(/[\r\n]+/g, ' ');
     if (running() && line) check(tmux('send-keys', '-t', name, '-l', line), 'tmux send-keys');
@@ -141,35 +134,29 @@ export function claudeSession({ project, id, killed, name = 'hopd-claude', comma
     if (running()) tmux('resize-window', '-t', name, '-x', String(size.cols), '-y', String(size.rows));
   }
 
-  // The screen with its colours and the last few hundred lines above it.
-  const view = () => (running() ? tmux('capture-pane', '-p', '-e', '-S', '-300', '-t', name).stdout : '');
-
-  // Claude's own process, and every process started under it (the servers it runs among them).
-  const pid = () => (running() ? Number(tmux('display-message', '-p', '-t', name, '#{pane_pid}').stdout.trim()) || null : null);
-  const processes = () => {
-    const root = pid();
-    return root ? descendants(root) : [];
-  };
-
   return {
-    running, screen, view, start, send, stop, press, type, resize, pid, processes,
+    running, screen, start, send, stop, press, type, resize, pid,
+    view: () => (running() ? tmux('capture-pane', '-p', '-e', '-S', '-300', '-t', name).stdout : ''),
+    processes: () => descendants(pid()),
     busy: () => isBusy(screen()),
     killed: () => fs.existsSync(killed),
   };
 }
 
-function descendants(pid) {
+// Every process under `root`, deepest first so nothing is left to respawn the others.
+function descendants(root) {
+  if (!root) return [];
   const children = new Map();
   for (const line of spawnSync('ps', ['-eo', 'pid=,ppid='], { encoding: 'utf8' }).stdout.split('\n')) {
     const [child, parent] = line.trim().split(/\s+/).map(Number);
-    if (!child) continue;
-    if (!children.has(parent)) children.set(parent, []);
-    children.get(parent).push(child);
+    if (child) children.set(parent, [...(children.get(parent) ?? []), child]);
   }
   const found = [];
-  const stack = [pid];
-  while (stack.length) {
-    for (const c of children.get(stack.pop()) ?? []) { found.push(c); stack.push(c); }
+  const queue = [root];
+  while (queue.length) {
+    const next = children.get(queue.shift()) ?? [];
+    found.push(...next);
+    queue.push(...next);
   }
   return found.reverse();
 }

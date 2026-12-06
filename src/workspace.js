@@ -1,11 +1,9 @@
-// What the phone can look at in the project: slash commands, files to mention, uncommitted changes,
-// and the photos it sends along with a message.
 import fs from 'node:fs';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 
-// Built-in commands worth having on a phone. `screen`: it opens a menu, so the phone shows the terminal.
+// `screen`: opens a menu.
 const BUILT_IN = [
   ['compact', 'Free up context by summarizing the conversation so far'],
   ['context', 'Show what fills the context'],
@@ -26,7 +24,7 @@ const BUILT_IN = [
   ['help', 'Help and all commands', true],
 ];
 
-// These leave the session hopd follows (or the terminal it runs in), so the phone would lose it.
+// These leave the session, and the phone would lose it.
 const LEAVES = new Set(['clear', 'resume', 'branch', 'exit', 'quit', 'cd', 'background', 'new', 'reset']);
 export const leavesSession = text => {
   const found = /^\s*\/([\w:-]+)/.exec(text);
@@ -52,7 +50,7 @@ function description(file) {
   return line.replace(/^["']|["']$/g, '').trim().slice(0, 120);
 }
 
-// Custom commands: .md files under commands/ (folders become name:parts), and skills.
+// commands/**/*.md (folders become name:parts) and skills.
 function customCommands(dirs) {
   const found = new Map();
   for (const root of dirs) {
@@ -84,7 +82,6 @@ const git = (cwd, args, max = MAX_DIFF * 2) => {
   return r.status === 0 ? r.stdout : null;
 };
 
-// Lines of one file's diff, turned into a count and kept short enough for a phone.
 function fileChange(file, status, diff) {
   const lines = diff.split('\n');
   const added = lines.filter(l => l.startsWith('+') && !l.startsWith('+++')).length;
@@ -122,7 +119,7 @@ export function workspace({ project, configDir, home }) {
       return [...custom.sort((a, b) => a.name.localeCompare(b.name)), ...builtIn];
     },
 
-    // Best matches first: the name starting with the query, then containing it, then the letters in order.
+    // Name starts with it, name contains it, path contains it, then the letters in order.
     files(query, limit = 20) {
       const q = String(query).toLowerCase();
       const letters = new RegExp([...q].map(c => c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.*'));
@@ -136,7 +133,6 @@ export function workspace({ project, configDir, home }) {
       return scored.sort((a, b) => a[0] - b[0] || a[1] - b[1]).slice(0, limit).map(s => s[2]);
     },
 
-    // Uncommitted changes against the last commit, new files included.
     changes() {
       if (git(project, ['rev-parse', '--is-inside-work-tree'])?.trim() !== 'true') return { git: false, files: [] };
       const hasHead = git(project, ['rev-parse', '--verify', '-q', 'HEAD']) !== null;
@@ -163,7 +159,7 @@ export function workspace({ project, configDir, home }) {
       return { git: true, files };
     },
 
-    // A photo from the phone: stored outside the project, so it never travels back with "hopd back".
+    // Outside the project, so photos never travel back with "hopd back".
     saveImage(data) {
       const type = IMAGE_TYPES.find(([, test]) => test(data))?.[0];
       if (!type) return null;

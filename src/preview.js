@@ -1,7 +1,5 @@
-// "See the app": the web servers Claude starts on the server, opened on the phone.
-// Each preview gets its own quick tunnel in front of a small gate. The gate lets in only a browser
-// that came through the link the paired phone was given, and passes everything else to the app
-// at the root of its own address, so the app's absolute paths keep working.
+// Web apps Claude starts on the server, opened on the phone. Each gets its own quick tunnel and a
+// gate in front of it; serving the app at the root of its own address keeps its absolute paths working.
 import fs from 'node:fs';
 import net from 'node:net';
 import http from 'node:http';
@@ -15,7 +13,7 @@ const IDLE = 2 * 60 * 60 * 1000;
 const ENTRY_TTL = 15 * 60 * 1000;
 const DENIED = 'This preview opens only from Hopd on your phone.';
 
-// `ss -ltnpH` lines to { port, host, pids }. Only the user's own processes show their pids.
+// `ss -ltnpH` shows pids only for the user's own processes.
 export function listening(text) {
   const out = [];
   for (const line of text.split('\n')) {
@@ -32,10 +30,8 @@ export function listening(text) {
   return out;
 }
 
-// A new tunnel's name takes a few seconds to appear in DNS. Anyone who looks it up before that is
-// told it does not exist and keeps that answer for a while (the phone shows "DNS_PROBE_FINISHED_NXDOMAIN"),
-// so the link is handed over only once public resolvers know the name. They are asked directly,
-// so this machine's own cache never learns the early "no".
+// A phone that looks up a new tunnel too early caches "no such name" (DNS_PROBE_FINISHED_NXDOMAIN).
+// Public resolvers are asked directly so this machine's cache doesn't learn the early "no" either.
 const PUBLIC_DNS = new Resolver({ timeout: 3000, tries: 1 });
 PUBLIC_DNS.setServers(['1.1.1.1', '8.8.8.8']);
 export async function published(host, lookup = name => PUBLIC_DNS.resolve4(name), tries = 30, pause = 1000) {
@@ -50,8 +46,7 @@ export async function published(host, lookup = name => PUBLIC_DNS.resolve4(name)
 const cookieValue =(req, name) => (req.headers.cookie ?? '').split(';').map(p => p.trim().split('=')).find(([k]) => k === name)?.slice(1).join('=') ?? '';
 const same = (a, b) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 
-// The gate: one-time entry links, then a cookie; requests go to the app with the Host it expects
-// (dev servers such as Vite refuse other hosts) and without hopd's own cookie.
+// Dev servers such as Vite refuse a Host they don't know, so the app gets its own.
 export function gate({ host, port, secret, onUse = () => {} }) {
   const entries = new Map();
   const allowed = req => same(cookieValue(req, COOKIE), secret);
@@ -83,7 +78,7 @@ export function gate({ host, port, secret, onUse = () => {} }) {
     });
     req.pipe(upstream);
   });
-  // Live reload and other WebSockets: pass the upgrade through as raw bytes.
+  // Live reload.
   server.on('upgrade', (req, socket, head) => {
     onUse();
     socket.on('error', () => socket.destroy());
@@ -98,7 +93,6 @@ export function gate({ host, port, secret, onUse = () => {} }) {
     app.on('error', () => { app.destroy(); socket.destroy(); });
     socket.on('close', () => app.destroy());
   });
-  // A fresh link for the phone; each one lets a browser in once, within 15 minutes.
   server.entry = () => {
     const token = randomBytes(16).toString('hex');
     for (const [old, until] of entries) if (until < Date.now()) entries.delete(old);
@@ -122,8 +116,7 @@ export function previews({ project, processes, self = () => null, cloudflared, l
     } catch { return false; }
   };
 
-  // Servers Claude started, or that run from the project folder (a server started with `&` outlives
-  // the shell that started it and is no longer under Claude).
+  // A server started with `&` outlives its shell and is no longer under Claude, hence the folder check.
   function ports() {
     const mine = new Set(processes());
     const claude = self();
@@ -154,7 +147,6 @@ export function previews({ project, processes, self = () => null, cloudflared, l
     const server = gate({ host: target.host, port: target.port, secret, onUse: () => { used = Date.now(); } });
     await new Promise((resolve, reject) => server.once('error', reject).listen(0, '127.0.0.1', resolve));
     const tunnel = spawn(cloudflared, ['tunnel', '--no-autoupdate', '--url', `http://127.0.0.1:${server.address().port}`], { stdio: ['ignore', 'ignore', 'pipe'] });
-    // Wait for the address and for the tunnel to be connected.
     const url = await new Promise((resolve, reject) => {
       let log = '';
       const timer = setTimeout(() => reject(new Error('the preview tunnel did not start in 40 seconds')), 40_000);

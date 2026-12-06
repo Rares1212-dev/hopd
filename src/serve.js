@@ -1,4 +1,3 @@
-// `hopd serve`, run on the server: keeps Claude Code alive and lets the phone talk to it.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -76,14 +75,13 @@ export async function serve({ project, id, port = 8787, home = path.join(os.home
     throw e.code === 'EADDRINUSE' ? new Error(`port ${port} is already used by another program on this machine; pick a free one with --port`) : e;
   });
 
-  // Bring Claude back if it exits on its own; a STOP from the phone keeps it down.
+  // A STOP from the phone keeps it down.
   const keepAlive = async () => {
     if (!claude.running() && !claude.killed()) await claude.start().catch(e => console.error(`hopd: could not start Claude: ${e.message}`));
   };
   await keepAlive();
   const timer = setInterval(keepAlive, 30_000);
 
-  // Buzz the phone when Claude needs it or is done, so nobody has to keep the page open.
   const look = watcher();
   const notifier = setInterval(() => {
     if (!push.count()) return;
@@ -94,7 +92,6 @@ export async function serve({ project, id, port = 8787, home = path.join(os.home
       plan: planPrompt(screen),
       lastReply: () => lastReply(transcript() ?? ''),
     });
-    // Nobody needs a buzz about what they are watching on the page right now.
     if (Date.now() - lookedAt < 8000) return;
     for (const message of due) push.send(message).catch(() => {});
   }, 3000);

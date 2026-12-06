@@ -1,5 +1,4 @@
-// Claude Code PreToolUse hook. Reading is free, editing inside the project is free,
-// everything else waits for a yes or no from the phone.
+// PreToolUse hook: reading and editing inside the project are free, the rest waits for the phone.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -17,15 +16,14 @@ const inside = (file, root) => {
   return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel);
 };
 
-// Files that hold secrets, or that Claude Code, git or MCP would run or obey later: changing them
-// could switch this hook off or run code without asking, so they always need a yes.
+// Secrets, and what Claude Code, git or MCP run later: an edit there could switch this hook off.
 const guarded = file => {
   const parts = file.split(/[\\/]/);
   const name = parts.at(-1);
   return parts.includes('.claude') || parts.includes('.git') || name.startsWith('.env') || name === '.mcp.json';
 };
 
-// In plan mode Claude Code writes the plan to a markdown file of its own; nothing reads it as config.
+// Plan mode writes the plan to a markdown file of its own.
 function planFile(file) {
   const dir = path.join(process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'), 'plans');
   const root = fs.existsSync(dir) ? fs.realpathSync(dir) : dir;
@@ -33,12 +31,9 @@ function planFile(file) {
   return file.endsWith('.md') && rel !== '' && !rel.startsWith('..') && !rel.includes(path.sep) && !path.isAbsolute(rel);
 }
 
-// Shell commands that only look at things. Anything the shell could turn into something else
-// (redirects, substitutions, variables, escapes, background jobs) sends the command to the phone.
 const LOOK = new Set(['ls', 'pwd', 'cd', 'cat', 'head', 'tail', 'wc', 'echo', 'grep', 'rg', 'find', 'tree', 'stat',
   'file', 'du', 'df', 'date', 'uptime', 'whoami', 'uname', 'which', 'basename', 'dirname', 'realpath', 'diff', 'sort']);
 const GIT_LOOK = new Set(['status', 'diff', 'log', 'show', 'ls-files', 'rev-parse', 'blame']);
-// Options that make an otherwise harmless command write files or run programs.
 const WRITES = /^(-exec|-ok|-delete|-fprint|-fls|-o$|--output|--pre|--ext-diff|--exec-path|--upload-pack)/;
 
 export function readOnlyCommand(command) {
@@ -59,7 +54,7 @@ export function quickDecision(event, killed) {
   const input = event.tool_input ?? {};
   if (SAFE.has(tool)) return ['allow', 'read-only'];
   if (tool === 'Bash' && readOnlyCommand(input.command)) return ['allow', 'read-only command'];
-  // Claude Code asks about a plan on its own screen whatever a hook says; the phone answers it there.
+  // Claude Code asks about a plan on its own screen whatever a hook says.
   if (tool === 'ExitPlanMode') return ['allow', 'plan goes to its approval screen'];
   if (EDITS.has(tool)) {
     const file = input.file_path || input.notebook_path || '';
@@ -107,7 +102,6 @@ export async function decide(event, { home, wait = 540_000, poll = 500 }) {
       if (fs.existsSync(answerFile)) {
         const answer = fs.readFileSync(answerFile, 'utf8').trim();
         fs.rmSync(answerFile, { force: true });
-        // A multiple-choice question answered on the phone: the menu never shows on the server.
         if (answer.startsWith('{')) {
           const { answers } = JSON.parse(answer);
           activity.add('answered', { id, answers });

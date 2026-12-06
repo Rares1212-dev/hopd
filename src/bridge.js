@@ -1,5 +1,4 @@
-// The phone's way in: a small HTTP API bound to localhost and reached through a tunnel.
-// Only paired phones get in; see devices.js.
+// The phone's API, on localhost behind the tunnel. Only paired phones get in.
 import http from 'node:http';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { parseMessages, signInPrompt, lastPlan } from './transcript.js';
@@ -15,12 +14,11 @@ const HEADERS = {
   'Referrer-Policy': 'no-referrer',
 };
 
-// The page talks only to this server and can't be framed or load anything from elsewhere.
 const PAGE_HEADERS = {
   'Content-Security-Policy': "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data: blob:; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
 };
 
-// Served to anyone: they hold nothing private, and browsers fetch them without the pairing cookie.
+// Browsers fetch these without the cookie.
 const MANIFEST = JSON.stringify({
   name: 'Hopd', short_name: 'Hopd', start_url: '/', display: 'standalone', background_color: '#0d1117', theme_color: '#0d1117',
   icons: [{ src: 'icon.png', sizes: '192x192', type: 'image/png' }],
@@ -44,7 +42,7 @@ function readBody(req, limit) {
   return new Promise((resolve, reject) => {
     let size = 0;
     const chunks = [];
-    // Oversized bodies are drained, not cut off, so the client still gets its 400.
+    // Drained, not cut off, so the client still gets its 400.
     req.on('data', c => {
       size += c.length;
       if (size <= limit) chunks.push(c);
@@ -93,7 +91,6 @@ export function createBridge({ devices, activity, claude, transcript, approvals,
 
   const routes = {
     'GET /': () => ({ type: 'text/html; charset=utf-8', body: page, headers: PAGE_HEADERS }),
-    // The page says when it is on screen, so nothing buzzes the phone while you are looking at it.
     'GET /api/state': query => {
       if (query.looking) presence.seen();
       return state();
@@ -196,7 +193,7 @@ export function createBridge({ devices, activity, claude, transcript, approvals,
     if (file) return send(200, file.body, file.type);
     const pairing = /^\/pair\/([\w-]{1,64})$/.exec(url);
     if (pairing && req.method === 'GET') {
-      // A phone that is already paired just goes in, and leaves the code for another phone.
+      // Already paired: straight in, and the code stays free for another phone.
       if (devices.check(cookie(req, COOKIE))) {
         res.writeHead(303, { ...HEADERS, Location: '/' });
         return res.end();
@@ -215,8 +212,7 @@ export function createBridge({ devices, activity, claude, transcript, approvals,
       });
       return res.end();
     }
-    // Only the page itself calls the API. Browsers say where a request comes from; another site
-    // (a preview of Claude's app included) is refused even if the browser attached the cookie.
+    // A sibling *.trycloudflare.com page, such as a preview, would get the cookie attached.
     const from = req.headers['sec-fetch-site'];
     if (url.startsWith('/api/') && from && from !== 'same-origin') return send(403, 'not from the Hopd page', 'text/plain');
     if (!devices.check(cookie(req, COOKIE))) {
