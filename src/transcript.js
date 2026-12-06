@@ -19,13 +19,32 @@ function blocksOf(entry) {
   return Array.isArray(content) ? content : [];
 }
 
+const tag = (body, name) => new RegExp(`<${name}>([\\s\\S]*?)</${name}>`).exec(body)?.[1].trim();
+const ANSI = new RegExp(`${String.fromCharCode(27)}\\[[\\d;]*m`, 'g');
+const plain = s => s.replace(ANSI, '').trim();
+
+// A rewind keeps the old messages in the file and starts a new branch from an earlier one, so the
+// conversation is the chain of parents from the latest entry. A compaction starts a chain of its
+// own that points back with logicalParentUuid.
+function activeEntries(entries) {
+  const byId = new Map(entries.filter(e => e.uuid).map(e => [e.uuid, e]));
+  const leaf = entries.findLast(e => e.uuid && ['user', 'assistant', 'system'].includes(e.type));
+  if (!leaf) return entries;
+  const keep = new Set();
+  for (let e = leaf; e && !keep.has(e.uuid); e = byId.get(e.parentUuid ?? e.logicalParentUuid)) keep.add(e.uuid);
+  return entries.filter(e => !e.uuid || keep.has(e.uuid));
+}
+
 // Every message gets an absolute number `n`, so the phone can tell what is new even when only the tail is sent.
 export function parseMessages(text, limit = 60) {
-  const out = [];
+  const entries = [];
   for (const line of text.split('\n')) {
-    let entry;
-    try { entry = JSON.parse(line); } catch { continue; }
-    if (!['user', 'assistant'].includes(entry.type) || entry.isSidechain || entry.isMeta) continue;
+    try { entries.push(JSON.parse(line)); } catch { /* a partly written line */ }
+  }
+  const out = [];
+  for (const entry of activeEntries(entries)) {
+    if (entry.type === 'system' && entry.subtype === 'compact_boundary') out.push({ role: 'note', text: 'conversation compacted' });
+    if (!['user', 'assistant'].includes(entry.type) || entry.isSidechain || entry.isMeta || entry.isCompactSummary) continue;
     for (const block of blocksOf(entry)) {
       if (block.type === 'tool_use') {
         out.push({ role: 'tool', text: describeTool(block) });
@@ -33,7 +52,18 @@ export function parseMessages(text, limit = 60) {
       }
       if (block.type !== 'text') continue;
       const body = (block.text || '').trim();
-      // Command wrappers and reminders start with a tag; they are not part of the conversation.
+      // Slash commands are stored as tags: the command as typed, then what it printed.
+      const command = tag(body, 'command-name');
+      if (command) {
+        out.push({ role: 'user', text: [command, tag(body, 'command-args')].filter(Boolean).join(' ') });
+        continue;
+      }
+      const printed = tag(body, 'local-command-stdout');
+      if (printed !== undefined) {
+        if (plain(printed)) out.push({ role: 'output', text: plain(printed).slice(0, 3000) });
+        continue;
+      }
+      // Other wrappers and reminders start with a tag; they are not part of the conversation.
       if (!body || body.startsWith('<') || body === 'No response requested.') continue;
       if (body.startsWith('[Request interrupted')) out.push({ role: 'note', text: 'interrupted' });
       else out.push({ role: entry.type, text: body });

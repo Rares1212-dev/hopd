@@ -34,6 +34,18 @@ const server = createBridge({
   approvals: approvals(home),
   page: '<h1>phone</h1>',
   files: { '/icon.png': { type: 'image/png', body: Buffer.from([0x89, 0x50, 0x4e, 0x47]) } },
+  workspace: {
+    commands: () => [{ name: 'compact', description: 'Free up context', screen: false }],
+    files: q => [`src/${q}.ts`],
+    changes: () => ({ git: true, files: [] }),
+    saveImage: data => (data[0] === 0xff ? '/home/u/.hopd/uploads/1-a.jpg' : null),
+    image: name => (name === '1-a.jpg' ? { type: 'image/jpeg', body: Buffer.from([0xff, 0xd8]) } : null),
+  },
+  previews: {
+    ports: () => [5173],
+    active: () => null,
+    open: async port => { if (port !== 5173) throw new Error('nothing that Claude started is listening on port ' + port); return { port, url: 'https://x.trycloudflare.com/__hopd/t' }; },
+  },
 });
 await new Promise(r => server.listen(0, '127.0.0.1', r));
 const base = `http://127.0.0.1:${server.address().port}`;
@@ -213,4 +225,36 @@ test('the manifest and icons are public; push needs a pairing and a real subscri
   assert.equal((await fetch(`${base}/api/push`)).status, 404);
   assert.equal((await get('/api/push')).status, 400, 'this bridge has no push store');
   assert.equal((await post('/api/push', { subscription: { endpoint: 'https://evil.example' } })).status, 400);
+});
+
+test('commands, files and changes for the phone', async () => {
+  assert.deepEqual((await (await get('/api/commands')).json()).commands.map(c => c.name), ['compact']);
+  assert.deepEqual((await (await get('/api/files?q=login')).json()).files, ['src/login.ts']);
+  assert.deepEqual(await (await get('/api/changes')).json(), { git: true, files: [] });
+  assert.equal((await fetch(`${base}/api/files?q=x`)).status, 404, 'not for unpaired browsers');
+});
+
+test('commands that would leave the session are refused', async () => {
+  const before = sent.length;
+  const res = await post('/api/send', { text: '/clear' });
+  assert.equal(res.status, 400);
+  assert.match((await res.json()).error, /leave this session/);
+  assert.equal(sent.length, before);
+});
+
+test('a photo uploads as raw bytes and comes back by name', async () => {
+  const up = data => fetch(`${base}/api/upload`, { method: 'POST', body: data, headers: { cookie: phone.cookie } });
+  assert.deepEqual(await (await up(Buffer.from([0xff, 0xd8, 0xff, 0xe0]))).json(), { path: '/home/u/.hopd/uploads/1-a.jpg' });
+  assert.equal((await up(Buffer.from('<svg/>'))).status, 400);
+  assert.equal((await up(Buffer.alloc(11 * 1024 * 1024, 0xff))).status, 400, 'too large');
+  const image = await get('/api/image?name=1-a.jpg');
+  assert.equal(image.headers.get('content-type'), 'image/jpeg');
+  assert.equal((await get('/api/image?name=../x')).status, 400);
+});
+
+test('previews open only the ports Claude started', async () => {
+  assert.deepEqual(await (await get('/api/ports')).json(), { ports: [5173], active: null });
+  assert.equal((await (await post('/api/preview', { port: 5173 })).json()).url, 'https://x.trycloudflare.com/__hopd/t');
+  const refused = await post('/api/preview', { port: 22 });
+  assert.equal(refused.status, 400);
 });

@@ -11,6 +11,8 @@ import { activityLog } from './activity.js';
 import { transcriptFile, lastReply } from './transcript.js';
 import { pushStore } from './push.js';
 import { watcher } from './notify.js';
+import { workspace } from './workspace.js';
+import { previews } from './preview.js';
 
 const HOOK = fileURLToPath(new URL('../bin/hopd-hook.js', import.meta.url));
 const PAGE = fileURLToPath(new URL('./phone.html', import.meta.url));
@@ -39,6 +41,12 @@ export async function serve({ project, id, port = 8787, home = path.join(os.home
     settings: writeSettings(home),
     path: searchPath,
   });
+  const preview = previews({
+    project,
+    processes: claude.processes,
+    self: claude.pid,
+    cloudflared: searchPath.split(':').map(d => path.join(d, 'cloudflared')).find(f => fs.existsSync(f)) ?? null,
+  });
   const pending = approvals(home);
   const push = pushStore(home);
   const transcript = () => {
@@ -58,6 +66,8 @@ export async function serve({ project, id, port = 8787, home = path.join(os.home
     },
     push,
     transcript,
+    workspace: workspace({ project, configDir, home }),
+    previews: preview,
   });
   await new Promise((resolve, reject) => server.once('error', reject).listen(port, '127.0.0.1', resolve)).catch(e => {
     throw e.code === 'EADDRINUSE' ? new Error(`port ${port} is already used by another program on this machine; pick a free one with --port`) : e;
@@ -83,6 +93,6 @@ export async function serve({ project, id, port = 8787, home = path.join(os.home
     });
     for (const message of due) push.send(message).catch(() => {});
   }, 3000);
-  server.on('close', () => { clearInterval(timer); clearInterval(notifier); });
+  server.on('close', () => { clearInterval(timer); clearInterval(notifier); preview.stop(); });
   return server;
 }

@@ -7,7 +7,7 @@ import { check } from './transport.js';
 
 const PROMPT = '❯';
 // Keys the phone may press in the terminal. No Ctrl combinations: Ctrl+C or Ctrl+D would quit Claude.
-export const KEYS = new Set(['Up', 'Down', 'Left', 'Right', 'Enter', 'Escape', 'Tab', 'BTab', 'Space', 'BSpace', '1', '2', '3', '4', '5', '6', '7', '8', '9']);
+export const KEYS = new Set(['Up', 'Down', 'Left', 'Right', 'PPage', 'NPage', 'Enter', 'Escape', 'Tab', 'BTab', 'Space', 'BSpace', '1', '2', '3', '4', '5', '6', '7', '8', '9']);
 
 // The permission mode Claude Code shows under its input box; shift+Tab cycles through them.
 export function modeOf(screen) {
@@ -50,6 +50,8 @@ export function claudeSession({ project, id, killed, name = 'hopd-claude', comma
     const line = text.replace(/\s*\n\s*/g, ' ').trim();
     if (!line) return;
     await start();
+    // Text left in the input box (a rewind puts the old message back there) would join this one.
+    if (lastPrompt().trimStart().slice(PROMPT.length).trim()) tmux('send-keys', '-t', name, 'C-u');
     check(tmux('send-keys', '-t', name, '-l', line), 'tmux send-keys');
     await sleep(400);
     // The TUI drops an Enter that arrives right after a paste or while it is still loading a
@@ -95,8 +97,15 @@ export function claudeSession({ project, id, killed, name = 'hopd-claude', comma
   // The screen with its colours and the last few hundred lines above it.
   const view = () => (running() ? tmux('capture-pane', '-p', '-e', '-S', '-300', '-t', name).stdout : '');
 
+  // Claude's own process, and every process started under it (the servers it runs among them).
+  const pid = () => (running() ? Number(tmux('display-message', '-p', '-t', name, '#{pane_pid}').stdout.trim()) || null : null);
+  const processes = () => {
+    const root = pid();
+    return root ? descendants(root) : [];
+  };
+
   return {
-    running, screen, view, start, send, stop, press, type, resize,
+    running, screen, view, start, send, stop, press, type, resize, pid, processes,
     busy: () => /esc to interrupt/i.test(screen()),
     killed: () => fs.existsSync(killed),
   };

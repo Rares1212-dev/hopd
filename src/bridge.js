@@ -5,8 +5,10 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { parseMessages, signInPrompt, lastPlan } from './transcript.js';
 import { deviceLabel } from './devices.js';
 import { KEYS, modeOf, planPrompt } from './claude.js';
+import { leavesSession } from './workspace.js';
 
 const MAX_BODY = 16_000;
+const MAX_IMAGE = 10 * 1024 * 1024;
 const HEADERS = {
   'Cache-Control': 'no-store',
   'X-Content-Type-Options': 'nosniff',
@@ -38,30 +40,39 @@ const cookie = (req, name) => {
   return '';
 };
 
-function readJson(req) {
+function readBody(req, limit) {
   return new Promise((resolve, reject) => {
     let size = 0;
     const chunks = [];
     // Oversized bodies are drained, not cut off, so the client still gets its 400.
     req.on('data', c => {
       size += c.length;
-      if (size <= MAX_BODY) chunks.push(c);
+      if (size <= limit) chunks.push(c);
     });
     req.on('end', () => {
-      if (size > MAX_BODY) return reject(new BadRequest('too large'));
-      try { resolve(chunks.length ? JSON.parse(Buffer.concat(chunks)) : {}); } catch { reject(new BadRequest('bad JSON')); }
+      if (size > limit) return reject(new BadRequest('too large'));
+      resolve(Buffer.concat(chunks));
     });
     req.on('error', reject);
   });
+}
+
+async function readJson(req) {
+  const body = await readBody(req, MAX_BODY);
+  try { return body.length ? JSON.parse(body) : {}; } catch { throw new BadRequest('bad JSON'); }
 }
 
 /**
  * claude: the session from claude.js. transcript: () => the transcript text or null.
  * approvals: { pending(), decide(id, decision) }. devices: from devices.js. activity: from activity.js.
  * page: the phone page's HTML. files: { path: { type, body } } served without pairing (service worker,
- * icons). push: from push.js, for notifications.
+ * icons). push: from push.js, for notifications. workspace: from workspace.js. previews: from preview.js.
  */
-export function createBridge({ devices, activity, claude, transcript, approvals, page, files = {}, push = null }) {
+export function createBridge({ devices, activity, claude, transcript, approvals, page, files = {}, push = null, workspace = null, previews = null }) {
+  const need = (thing, what) => {
+    if (!thing) throw new BadRequest(`${what} is not available here`);
+    return thing;
+  };
   const state = () => {
     const screen = claude.screen();
     const text = transcript();
@@ -84,6 +95,7 @@ export function createBridge({ devices, activity, claude, transcript, approvals,
     'GET /api/terminal': () => ({ text: claude.view() }),
     'POST /api/send': async body => {
       const text = String(body.text ?? '').slice(0, 8000);
+      if (leavesSession(text)) throw new BadRequest('That command would leave this session, so the phone would lose it. Use it on the laptop after "hopd back".');
       activity.add('message', { text: text.slice(0, 500) });
       await claude.send(text);
     },
@@ -125,6 +137,26 @@ export function createBridge({ devices, activity, claude, transcript, approvals,
     'POST /api/push': body => {
       if (!push?.subscribe(body.subscription, body.origin)) throw new BadRequest('bad subscription');
       activity.add('notifications on');
+    },
+    'GET /api/commands': () => ({ commands: need(workspace, 'Commands').commands() }),
+    'GET /api/files': query => ({ files: need(workspace, 'File search').files(String(query.q ?? '').slice(0, 200)) }),
+    'GET /api/changes': () => need(workspace, 'Changes').changes(),
+    'POST /api/upload': data => {
+      const file = need(workspace, 'Photos').saveImage(data);
+      if (!file) throw new BadRequest('send a JPEG, PNG, GIF or WebP picture');
+      activity.add('photo', { file });
+      return { path: file };
+    },
+    'GET /api/image': query => {
+      const image = need(workspace, 'Photos').image(String(query.name ?? ''));
+      if (!image) throw new BadRequest('no such picture');
+      return image;
+    },
+    'GET /api/ports': () => ({ ports: need(previews, 'Previews').ports(), active: previews.active() }),
+    'POST /api/preview': async body => {
+      const opened = await need(previews, 'Previews').open(Number(body.port)).catch(e => { throw new BadRequest(e.message); });
+      activity.add('preview', { port: opened.port });
+      return opened;
     },
     'POST /api/decide': body => {
       const id = String(body.id ?? '');
@@ -174,7 +206,9 @@ export function createBridge({ devices, activity, claude, transcript, approvals,
     const handler = routes[`${req.method} ${url}`];
     if (!handler) return send(404, 'not found', 'text/plain');
     try {
-      const result = await handler(req.method === 'POST' ? await readJson(req) : {});
+      const input = req.method === 'GET' ? Object.fromEntries(new URL(req.url, 'http://phone').searchParams)
+        : url === '/api/upload' ? await readBody(req, MAX_IMAGE) : await readJson(req);
+      const result = await handler(input);
       if (result?.type) return send(200, result.body, result.type, result.headers);
       send(200, result ?? { ok: true });
     } catch (e) {

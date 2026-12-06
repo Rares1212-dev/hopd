@@ -54,3 +54,31 @@ test('finds the latest plan and the last reply', () => {
   assert.equal(lastReply(text), 'Changed it.');
   assert.equal(lastReply(''), '');
 });
+
+test('after a rewind only the branch Claude went on with is shown', () => {
+  const text = [
+    line({ type: 'user', uuid: 'a', parentUuid: null, message: { content: 'say apple' } }),
+    line({ type: 'assistant', uuid: 'b', parentUuid: 'a', message: { content: 'APPLE' } }),
+    line({ type: 'user', uuid: 'c', parentUuid: 'b', message: { content: 'say banana' } }),
+    line({ type: 'assistant', uuid: 'd', parentUuid: 'c', message: { content: 'BANANA' } }),
+    line({ type: 'user', uuid: 'e', parentUuid: 'b', message: { content: 'say cherry' } }),
+    line({ type: 'assistant', uuid: 'f', parentUuid: 'e', message: { content: 'CHERRY' } }),
+  ].join('\n');
+  assert.deepEqual(parseMessages(text).map(m => m.text), ['say apple', 'APPLE', 'say cherry', 'CHERRY']);
+});
+
+test('slash commands, their output and compaction read like the terminal', () => {
+  const text = [
+    line({ type: 'user', uuid: 'a', parentUuid: null, message: { content: 'hello' } }),
+    line({ type: 'system', subtype: 'compact_boundary', uuid: 'b', parentUuid: null, logicalParentUuid: 'a' }),
+    line({ type: 'user', uuid: 'c', parentUuid: 'b', isCompactSummary: true, message: { content: 'This session is being continued…' } }),
+    line({ type: 'user', uuid: 'd', parentUuid: 'c', message: { content: '<command-name>/compact</command-name>\n<command-message>compact</command-message>\n<command-args>keep the API notes</command-args>' } }),
+    line({ type: 'user', uuid: 'e', parentUuid: 'd', message: { content: '<local-command-stdout>\x1b[2mCompacted\x1b[22m</local-command-stdout>' } }),
+  ].join('\n');
+  assert.deepEqual(parseMessages(text).map(({ role, text: t }) => [role, t]), [
+    ['user', 'hello'],
+    ['note', 'conversation compacted'],
+    ['user', '/compact keep the API notes'],
+    ['output', 'Compacted'],
+  ]);
+});

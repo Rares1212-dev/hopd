@@ -29,6 +29,9 @@
   .user { background:var(--blue); margin-left:auto; border-bottom-right-radius:4px; }
   .assistant { background:var(--panel); border-bottom-left-radius:4px; }
   .note { color:var(--dim); font-size:13px; text-align:center; margin:6px 0; }
+  .output { white-space:pre-wrap; overflow-x:auto; color:var(--dim); background:#0b0f14; border-radius:10px; padding:8px 10px;
+            font:12px/1.35 ui-monospace, Menlo, monospace; margin:6px 0; }
+  .msg img { display:block; max-width:100%; max-height:260px; border-radius:10px; margin-top:6px; }
   .tool { overflow-wrap:anywhere; color:var(--dim); font:12px/1.4 ui-monospace, Menlo, monospace; margin:4px 0 4px 6px; }
   .typing { display:inline-flex; gap:5px; padding:14px 16px; }
   .typing i { width:7px; height:7px; border-radius:50%; background:var(--dim); animation:bounce 1.2s infinite; }
@@ -41,7 +44,8 @@
   .row { display:flex; gap:10px; }
   .row button { flex:1; padding:14px; font-size:18px; font-weight:700; color:#fff; }
   .yes { background:var(--green); } .no { background:#30363d; }
-  #tools { display:flex; gap:8px; padding:8px 12px 0; }
+  #tools { display:flex; gap:8px; padding:8px 12px 0; overflow-x:auto; }
+  #tools button { flex:none; }
   #tools button { background:var(--panel); color:var(--dim); padding:7px 12px; font-size:14px; }
   #mode.on { color:var(--amber); }
   #esc { display:none; margin-left:auto; color:var(--text); }
@@ -50,6 +54,33 @@
   .plan-text { max-height:45vh; overflow-y:auto; white-space:pre-wrap; overflow-wrap:anywhere; background:#0b0f14;
                padding:10px 12px; border-radius:8px; font-size:14px; margin:8px 0; }
   .choice { display:block; width:100%; margin:6px 0; padding:13px; color:#fff; font-weight:700; text-align:left; }
+  #popup { display:none; max-height:38vh; overflow-y:auto; margin:0 12px; background:var(--panel);
+            border:1px solid var(--line); border-radius:12px; }
+  #popup.open { display:block; }
+  #popup button { display:block; width:100%; text-align:left; background:none; color:var(--text); padding:10px 12px;
+                  border-bottom:1px solid var(--line); border-radius:0; overflow-wrap:anywhere; }
+  #popup small { display:block; color:var(--dim); font-size:13px; }
+  #attached { display:none; gap:8px; padding:8px 12px 0; overflow-x:auto; }
+  #attached.on { display:flex; }
+  #attached div { position:relative; flex:none; }
+  #attached img { width:64px; height:64px; object-fit:cover; border-radius:10px; display:block; }
+  #attached button { position:absolute; top:-6px; right:-6px; width:22px; height:22px; border-radius:50%; background:#30363d;
+                     color:#fff; font-size:13px; padding:0; }
+  #attach { background:var(--panel); color:var(--dim); padding:0 12px; font-size:20px; }
+  #sheet { display:none; position:fixed; inset:0; background:var(--bg); z-index:6; flex-direction:column; }
+  #sheet.open { display:flex; }
+  #sheet-top { display:flex; align-items:center; gap:8px; padding:10px 12px; padding-top:max(10px, env(safe-area-inset-top));
+               border-bottom:1px solid var(--line); }
+  #sheet-top b { flex:1; }
+  #sheet-top button { background:var(--panel); color:var(--text); padding:8px 12px; }
+  #sheet-body { flex:1; overflow-y:auto; padding:12px; }
+  #sheet-body details { border:1px solid var(--line); border-radius:10px; margin:8px 0; overflow:hidden; }
+  #sheet-body summary { padding:10px 12px; cursor:pointer; overflow-wrap:anywhere; }
+  #sheet-body .plus { color:#3fb950; } #sheet-body .minus { color:#ff7b72; }
+  #sheet-body pre { margin:0; padding:8px 10px; background:#0b0f14; overflow-x:auto; font:12px/1.4 ui-monospace, Menlo, monospace; }
+  #sheet-body .big { display:block; width:100%; margin:8px 0; padding:14px; background:var(--blue); color:#fff; font-weight:700;
+                     text-align:center; border-radius:10px; text-decoration:none; }
+  #sheet-body p { color:var(--dim); } #sheet-body .hunk { color:var(--blue); }
   footer { display:flex; gap:8px; padding:10px 12px; border-top:1px solid var(--line);
            padding-bottom:max(10px, env(safe-area-inset-bottom)); }
   textarea { flex:1; resize:none; height:48px; background:var(--panel); color:var(--text); border:1px solid var(--line);
@@ -72,7 +103,7 @@
   #term-input { flex:1; min-width:0; background:var(--panel); color:var(--text); border:1px solid var(--line);
                 border-radius:10px; padding:10px; font:15px system-ui, sans-serif; }
   #term-send { background:var(--blue); color:#fff; padding:0 14px; font:15px system-ui, sans-serif; }
-  #term-keys { display:grid; grid-template-columns:repeat(5, 1fr); gap:6px; }
+  #term-keys { display:grid; grid-template-columns:repeat(6, 1fr); gap:6px; }
   #term-keys button { background:var(--panel); color:var(--text); padding:12px 0; font:15px system-ui, sans-serif; }
 </style>
 </head>
@@ -90,12 +121,20 @@
 <div id="tools">
   <button id="mode">Mode: …</button>
   <button id="bell">🔔 Notify me</button>
+  <button id="slash">/</button>
+  <button id="changes">Changes</button>
+  <button id="preview">Preview</button>
   <button id="esc">Interrupt</button>
 </div>
+<div id="attached"></div>
+<div id="popup"></div>
 <footer>
+  <button id="attach" aria-label="Add a photo">＋</button>
+  <input id="photo" type="file" accept="image/*" multiple hidden>
   <textarea id="text" placeholder="Message Claude…" enterkeyhint="send"></textarea>
   <button id="send">Send</button>
 </footer>
+<div id="sheet"><div id="sheet-top"><b id="sheet-title"></b><button id="sheet-close">Close</button></div><div id="sheet-body"></div></div>
 <div id="term">
   <div id="term-top"><span>Terminal</span><button id="term-wait">Claude is waiting for you</button><button id="term-close">Chat</button></div>
   <div id="term-text"></div><span id="term-ruler"></span>
@@ -120,6 +159,19 @@ function el(tag, cls, text) {
   return node;
 }
 
+// A message, with the photos sent along with it shown as pictures instead of their paths.
+const PHOTO = /\s*\[image: [^\]]*\/([\w-]+\.(?:jpg|png|gif|webp))\]/g;
+function bubble(role, text) {
+  const node = el("div", "msg " + role, text.replace(PHOTO, "").trim());
+  for (const [, name] of text.matchAll(PHOTO)) {
+    const img = el("img");
+    img.src = base + "/api/image?name=" + encodeURIComponent(name);
+    img.alt = "photo";
+    node.append(img);
+  }
+  return node;
+}
+
 function renderMessages(messages, thinking) {
   if (outbox && messages.some(m => m.n > outbox.after && m.role === "user")) outbox = null;
   const last = messages.length ? messages[messages.length - 1].n : -1;
@@ -128,9 +180,9 @@ function renderMessages(messages, thinking) {
   const log = $("log");
   const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 80 || lastCount < 0;
   log.replaceChildren(...messages.map(m => m.role === "tool" ? el("div", "tool", "› " + m.text)
-    : m.role === "note" ? el("div", "note", m.text) : el("div", "msg " + m.role, m.text)));
+    : m.role === "note" ? el("div", "note", m.text) : m.role === "output" ? el("div", "output", m.text) : bubble(m.role, m.text)));
   if (outbox) {
-    log.append(el("div", "msg user", outbox.text));
+    log.append(bubble("user", outbox.text));
     log.append(el("div", "note", "sending…"));
   }
   if (thinking || outbox) {
@@ -309,16 +361,161 @@ async function refresh() {
 }
 
 async function sendMessage() {
-  const text = $("text").value.trim();
-  if (!text || sending) return;
+  const typed = $("text").value.trim();
+  const photos = attached.slice();
+  if ((!typed && !photos.length) || sending) return;
   sending = true; $("send").disabled = true;
-  outbox = { text, after: lastSeen };
+  closePopup();
+  outbox = { text: typed || "📷", after: lastSeen };
   $("text").value = "";
   lastCount = -2; refresh();
-  try { await api("/api/send", { text }); }
-  catch (e) { outbox = null; $("text").value = text; alert("Not sent: " + e.message); }
+  try {
+    const paths = [];
+    for (const p of photos) {
+      const res = await fetch(base + "/api/upload", { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: p.blob });
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "the photo did not upload");
+      paths.push((await res.json()).path);
+    }
+    const text = [typed || "Look at this picture.", ...paths.map(p => "[image: " + p + "]")].join(" ");
+    await api("/api/send", { text });
+    setAttached([]);
+    if (pendingScreen) { pendingScreen = false; setTimeout(openTerminal, 800); }
+  } catch (e) {
+    outbox = null; $("text").value = typed;
+    alert("Not sent: " + (e.message.startsWith("{") ? JSON.parse(e.message).error : e.message));
+  }
   sending = false; refresh();
 }
+
+// Photos: made smaller on the phone (which also drops their location data) before they upload.
+let attached = [];
+function setAttached(list) {
+  attached.forEach(p => { if (!list.includes(p)) URL.revokeObjectURL(p.url); });
+  attached = list;
+  $("attached").classList.toggle("on", list.length > 0);
+  $("attached").replaceChildren(...list.map(p => {
+    const box = el("div"), img = el("img"), drop = el("button", "", "×");
+    img.src = p.url;
+    drop.onclick = () => setAttached(attached.filter(x => x !== p));
+    box.append(img, drop);
+    return box;
+  }));
+}
+async function shrink(file) {
+  try {
+    const bitmap = await createImageBitmap(file);
+    const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(bitmap.width * scale); canvas.height = Math.round(bitmap.height * scale);
+    canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    return await new Promise(ok => canvas.toBlob(b => ok(b || file), "image/jpeg", 0.85));
+  } catch { return file; }
+}
+$("attach").onclick = () => $("photo").click();
+$("photo").onchange = async () => {
+  const picked = [...$("photo").files].slice(0, 4 - attached.length);
+  $("photo").value = "";
+  const added = [];
+  for (const f of picked) { const blob = await shrink(f); added.push({ blob, url: URL.createObjectURL(blob) }); }
+  setAttached([...attached, ...added]);
+};
+
+// Typing / lists commands; @ lists the project's files. A pick fills in the text.
+let commands = null, pendingScreen = false, fileTimer = null;
+function closePopup() { $("popup").classList.remove("open"); $("popup").replaceChildren(); }
+function showPopup(items) {
+  if (!items.length) return closePopup();
+  $("popup").replaceChildren(...items.map(([label, note, pick]) => {
+    const b = el("button", "", label);
+    if (note) b.append(el("small", "", note));
+    b.onclick = pick;
+    return b;
+  }));
+  $("popup").classList.add("open");
+}
+async function suggest() {
+  const box = $("text");
+  const value = box.value;
+  const before = value.slice(0, box.selectionStart);
+  const slash = /^\/([\w:-]*)$/.exec(value);
+  const mention = /(^|\s)@([^\s@]*)$/.exec(before);
+  if (slash) {
+    try { commands ??= (await api("/api/commands")).commands; } catch { return closePopup(); }
+    const q = slash[1].toLowerCase();
+    return showPopup(commands.filter(c => c.name.toLowerCase().includes(q))
+      .sort((a, b) => b.name.toLowerCase().startsWith(q) - a.name.toLowerCase().startsWith(q))
+      .map(c => ["/" + c.name, c.description, () => {
+        box.value = "/" + c.name + " ";
+        pendingScreen = c.screen;
+        closePopup();
+        if (c.screen) sendMessage(); else box.focus();
+      }]));
+  }
+  if (mention) {
+    clearTimeout(fileTimer);
+    fileTimer = setTimeout(async () => {
+      let files = [];
+      try { files = (await api("/api/files?q=" + encodeURIComponent(mention[2]))).files; } catch { /* none */ }
+      if (box.value.slice(0, box.selectionStart) !== before) return;
+      showPopup(files.map(f => [f, "", () => {
+        const start = before.length - mention[2].length - 1;
+        box.value = value.slice(0, start) + "@" + f + " " + value.slice(before.length);
+        box.selectionStart = box.selectionEnd = start + f.length + 2;
+        closePopup();
+        box.focus();
+      }]));
+    }, 150);
+    return;
+  }
+  closePopup();
+}
+$("text").addEventListener("input", suggest);
+$("slash").onclick = () => { $("text").value = "/"; $("text").focus(); suggest(); };
+
+// Full-screen pages for the changes and the app preview.
+function openSheet(title, ...nodes) {
+  $("sheet-title").textContent = title;
+  $("sheet-body").replaceChildren(...nodes);
+  $("sheet").classList.add("open");
+}
+$("sheet-close").onclick = () => $("sheet").classList.remove("open");
+
+$("changes").onclick = async () => {
+  openSheet("Changes", el("p", "", "Loading…"));
+  let c;
+  try { c = await api("/api/changes"); } catch (e) { return openSheet("Changes", el("p", "", e.message)); }
+  if (!c.git) return openSheet("Changes", el("p", "", "This project is not a git repository, so there is nothing to compare with. Ask Claude to run git init and commit."));
+  if (!c.files.length) return openSheet("Changes", el("p", "", "No changes since the last commit."));
+  const total = c.files.reduce((n, f) => [n[0] + f.added, n[1] + f.removed], [0, 0]);
+  openSheet("Changes", el("p", "", c.files.length + " files · +" + total[0] + " −" + total[1] + " since the last commit"), ...c.files.map(f => {
+    const box = el("details"), head = el("summary");
+    head.append(f.file + " ", el("span", "plus", "+" + f.added), " ", el("span", "minus", "−" + f.removed), f.status === "modified" ? "" : " · " + f.status);
+    const pre = el("pre");
+    pre.append(...f.diff.split("\n").map(line => el("div", line.startsWith("+") ? "plus" : line.startsWith("-") ? "minus" : line.startsWith("@@") ? "hunk" : "", line || " ")));
+    box.append(head, pre);
+    return box;
+  }));
+};
+
+$("preview").onclick = async () => {
+  openSheet("Preview", el("p", "", "Looking for apps Claude started…"));
+  let ports;
+  try { ports = (await api("/api/ports")).ports; } catch (e) { return openSheet("Preview", el("p", "", e.message)); }
+  if (!ports.length) return openSheet("Preview", el("p", "", "No app is running yet. Ask Claude to start it, for example \"start the dev server\", then come back here."));
+  openSheet("Preview", el("p", "", "Apps Claude started on the server:"), ...ports.map(port => {
+    const b = el("button", "big", "Open the app on port " + port);
+    b.onclick = async () => {
+      b.disabled = true; b.textContent = "Starting the preview… (up to 30 s)";
+      try {
+        const { url } = await api("/api/preview", { port });
+        const link = el("a", "big", "Open port " + port + " ↗");
+        link.href = url; link.target = "_blank"; link.rel = "noopener noreferrer";
+        b.replaceWith(link, el("p", "", "Only this phone can open it. The link works once; tap Preview again for a new one."));
+      } catch (e) { b.disabled = false; b.textContent = "Open the app on port " + port; alert(e.message); }
+    };
+    return b;
+  }));
+};
 $("send").onclick = sendMessage;
 
 // Labels for the permission modes; shift+Tab in Claude Code moves to the next one.
@@ -463,8 +660,8 @@ async function fitTerminal() {
   try { await api("/api/resize", { cols, rows }); } catch { termSize = ""; }
 }
 
-const TERM_KEYS = [["Esc", "Escape"], ["↑", "Up"], ["Tab", "Tab"], ["⇧Tab", "BTab"], ["⌫", "BSpace"],
-                   ["←", "Left"], ["↓", "Down"], ["→", "Right"], ["Space", "Space"], ["Enter", "Enter"]];
+const TERM_KEYS = [["Esc", "Escape"], ["↑", "Up"], ["Tab", "Tab"], ["⇧Tab", "BTab"], ["⌫", "BSpace"], ["PgUp", "PPage"],
+                   ["←", "Left"], ["↓", "Down"], ["→", "Right"], ["Space", "Space"], ["Enter", "Enter"], ["PgDn", "NPage"]];
 $("term-keys").replaceChildren(...TERM_KEYS.map(([label, key]) => {
   const b = el("button", "", label);
   b.onclick = async () => {
