@@ -42,8 +42,18 @@ export function parseMessages(text, limit = 60) {
     try { entries.push(JSON.parse(line)); } catch { /* a partly written line */ }
   }
   const out = [];
+  // Slash commands are stored as tags: the command as typed, then what it printed. True when `body` was one.
+  const command = body => {
+    const name = tag(body, 'command-name');
+    if (name) out.push({ role: 'user', text: [name, tag(body, 'command-args')].filter(Boolean).join(' ') });
+    const printed = tag(body, 'local-command-stdout');
+    if (printed !== undefined && plain(printed)) out.push({ role: 'output', text: plain(printed).slice(0, 3000) });
+    return Boolean(name) || printed !== undefined;
+  };
   for (const entry of activeEntries(entries)) {
     if (entry.type === 'system' && entry.subtype === 'compact_boundary') out.push({ role: 'note', text: 'conversation compacted' });
+    // Commands that only show something (/context, /usage) are logged as system entries.
+    if (entry.type === 'system' && entry.subtype === 'local_command' && typeof entry.content === 'string') command(entry.content);
     if (!['user', 'assistant'].includes(entry.type) || entry.isSidechain || entry.isMeta || entry.isCompactSummary) continue;
     for (const block of blocksOf(entry)) {
       if (block.type === 'tool_use') {
@@ -52,17 +62,7 @@ export function parseMessages(text, limit = 60) {
       }
       if (block.type !== 'text') continue;
       const body = (block.text || '').trim();
-      // Slash commands are stored as tags: the command as typed, then what it printed.
-      const command = tag(body, 'command-name');
-      if (command) {
-        out.push({ role: 'user', text: [command, tag(body, 'command-args')].filter(Boolean).join(' ') });
-        continue;
-      }
-      const printed = tag(body, 'local-command-stdout');
-      if (printed !== undefined) {
-        if (plain(printed)) out.push({ role: 'output', text: plain(printed).slice(0, 3000) });
-        continue;
-      }
+      if (command(body)) continue;
       // Other wrappers and reminders start with a tag; they are not part of the conversation.
       if (!body || body.startsWith('<') || body === 'No response requested.') continue;
       if (body.startsWith('[Request interrupted')) out.push({ role: 'note', text: 'interrupted' });

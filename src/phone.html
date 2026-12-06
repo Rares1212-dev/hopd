@@ -379,6 +379,9 @@ async function sendMessage() {
     const text = [typed || "Look at this picture.", ...paths.map(p => "[image: " + p + "]")].join(" ");
     await api("/api/send", { text });
     setAttached([]);
+    // Claude has it. Some commands never show up in the conversation, so don't wait for it forever.
+    const sentOne = outbox;
+    setTimeout(() => { if (outbox === sentOne) { outbox = null; lastCount = -2; refresh(); } }, 15000);
     if (pendingScreen) { pendingScreen = false; setTimeout(openTerminal, 800); }
   } catch (e) {
     outbox = null; $("text").value = typed;

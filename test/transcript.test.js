@@ -82,3 +82,13 @@ test('slash commands, their output and compaction read like the terminal', () =>
     ['output', 'Compacted'],
   ]);
 });
+
+test('commands that only show something are read from their system entries', () => {
+  const text = [
+    line({ type: 'user', uuid: 'a', parentUuid: null, message: { content: 'hi' } }),
+    line({ type: 'system', subtype: 'local_command', uuid: 'b', parentUuid: 'a', isMeta: true, content: '<command-name>/context</command-name>\n<command-message>context</command-message>\n<command-args></command-args>' }),
+    line({ type: 'system', subtype: 'local_command', uuid: 'c', parentUuid: 'b', isMeta: true, content: '<local-command-stdout> \x1b[1mContext usage\x1b[22m 7%</local-command-stdout>' }),
+    line({ type: 'user', uuid: 'd', parentUuid: 'c', isMeta: true, message: { content: '## Context Usage' } }),
+  ].join('\n');
+  assert.deepEqual(parseMessages(text).map(({ role, text: t }) => [role, t]), [['user', 'hi'], ['user', '/context'], ['output', 'Context usage 7%']]);
+});
