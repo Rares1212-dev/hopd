@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createBridge } from '../src/bridge.js';
-import { isBusy, menuPrompt, modeOf, planPrompt } from '../src/claude.js';
+import { inputBox, isBusy, menuPrompt, modeOf, planPrompt } from '../src/claude.js';
 import { approvals } from '../src/approvals.js';
 import { devices } from '../src/devices.js';
 import { activityLog } from '../src/activity.js';
@@ -303,4 +303,15 @@ test('Claude Code menus become a card: numbered choices, or the box as text', ()
   assert.match(effort.text, /‹ medium ›/);
   assert.equal(menuPrompt('❯ \n  ⏵⏵ auto mode on (shift+tab to cycle)'), null, 'no menu open');
   assert.equal(menuPrompt('▔▔▔▔▔▔▔▔▔▔\n  Rewind\n  ❯ (current)'), null, 'a box without its closing hint is not trusted');
+});
+
+test('the input box is read between its rules, never from suggestions or menus', () => {
+  const rule = '─'.repeat(40);
+  const typed = ['  ❯ /model          Switch model', '    …to-mode-setup  Teach auto mode', rule, '❯ /model', rule, '  ⏵⏵ auto mode on'].join('\n');
+  assert.equal(inputBox(typed), '/model');
+  const sent = ['❯ /model', '  ⎿  Kept model as Opus 5.5', rule, '❯ ', rule, '  ⏵⏵ auto mode on'].join('\n');
+  assert.equal(inputBox(sent), '', 'the history line above the box is not the box');
+  const menu = ['❯ /model', '▔'.repeat(40), '  Select model', '  ❯ 2.  Opus 5.5 ✔', '  Enter to save · Esc to cancel'].join('\n');
+  assert.equal(inputBox(menu), null, 'a menu hides the box');
+  assert.equal(inputBox([rule, '❯ a long message that', '  wraps onto two lines', rule].join('\n')), 'a long message that\n  wraps onto two lines');
 });

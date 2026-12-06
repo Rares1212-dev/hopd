@@ -60,6 +60,19 @@ export function menuPrompt(screen) {
   };
 }
 
+// The text in Claude Code's input box: what sits between the last two ─── rules, without the ❯.
+// Suggestions and menu cursors also start with ❯, but they are outside the box. null when the box
+// is not on screen (a menu or dialog has taken its place).
+export function inputBox(screen) {
+  const lines = screen.split('\n');
+  const rules = lines.flatMap((l, i) => (/^─{10,}\s*$/.test(l) ? [i] : []));
+  if (rules.length < 2) return null;
+  const inside = lines.slice(rules.at(-2) + 1, rules.at(-1));
+  if (!inside[0]?.startsWith(PROMPT)) return null;
+  return inside.map((l, i) => (i ? l : l.slice(PROMPT.length))).join('\n').trim();
+}
+const flat = s => s.replace(/\s+/g, ' ').trim();
+
 // `killed` is a flag file: while it exists the approval hook denies every tool call.
 export function claudeSession({ project, id, killed, name = 'hopd-claude', command = 'claude', settings = null, path: searchPath = null }) {
   const tmux = (...args) => spawnSync('tmux', args, { encoding: 'utf8' });
@@ -67,7 +80,6 @@ export function claudeSession({ project, id, killed, name = 'hopd-claude', comma
   const size = { cols: 120, rows: 40 };
   const running = () => tmux('has-session', '-t', name).status === 0;
   const screen = () => (running() ? tmux('capture-pane', '-p', '-t', name).stdout : '');
-  const lastPrompt = () => screen().split('\n').filter(l => l.trimStart().startsWith(PROMPT)).pop() ?? '';
 
   async function start() {
     if (running()) return;
@@ -83,16 +95,19 @@ export function claudeSession({ project, id, killed, name = 'hopd-claude', comma
     if (!line) return;
     await start();
     // Text left in the input box (a rewind puts the old message back there) would join this one.
-    if (lastPrompt().trimStart().slice(PROMPT.length).trim()) tmux('send-keys', '-t', name, 'C-u');
+    if (inputBox(screen())) tmux('send-keys', '-t', name, 'C-u');
     check(tmux('send-keys', '-t', name, '-l', line), 'tmux send-keys');
     await sleep(400);
     // The TUI drops an Enter that arrives right after a paste or while it is still loading a
-    // resumed session; retry for up to 20 seconds until the prompt clears.
-    const probe = line.slice(0, 40);
+    // resumed session, and the first Enter on a slash command only picks it from the suggestions.
+    // Press again for up to 20 seconds, but only while the text is still in the input box: an
+    // Enter that reached a menu (/model) would choose in it.
+    const probe = flat(line).slice(0, 30);
     for (let i = 0; i < 25; i++) {
       tmux('send-keys', '-t', name, 'Enter');
       await sleep(800);
-      if (!lastPrompt().includes(probe)) return;
+      const now = screen();
+      if (isBusy(now) || menuPrompt(now) || planPrompt(now) || !flat(inputBox(now) ?? '').includes(probe)) return;
     }
   }
 

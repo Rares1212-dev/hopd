@@ -21,7 +21,14 @@
   .dot.idle { background:var(--green); } .dot.busy { background:var(--amber); animation:pulse 1s infinite; }
   @keyframes pulse { 50% { opacity:.3; } }
   #status { font-size:13px; color:var(--dim); }
-  button { font:inherit; border:0; border-radius:10px; cursor:pointer; }
+  /* Buttons that feel pressed: they sink and light up under the finger, with no tap delay or grey flash. */
+  button { font:inherit; border:0; border-radius:12px; cursor:pointer; touch-action:manipulation;
+           -webkit-tap-highlight-color:transparent; -webkit-user-select:none; user-select:none;
+           box-shadow:inset 0 1px 0 rgba(255,255,255,.09), 0 1px 2px rgba(0,0,0,.45);
+           transition:transform .09s ease, filter .09s ease, box-shadow .09s ease; }
+  button:active:not(:disabled), button.pressed { transform:scale(.95); filter:brightness(1.3);
+           box-shadow:inset 0 2px 4px rgba(0,0,0,.45); }
+  button:disabled { opacity:.55; }
   #stop { background:var(--red); color:#fff; font-weight:700; padding:7px 12px; font-size:14px; }
   #term-btn { background:var(--panel); color:var(--dim); padding:7px 10px; font-size:14px; }
   main { flex:1; overflow-y:auto; overflow-x:hidden; padding:14px; }
@@ -52,7 +59,8 @@
   #trusted { display:none; }
   #bell.on { color:var(--green); }
   #plan, #menu { padding:0 12px; }
-  .keys { display:grid; grid-template-columns:repeat(6, 1fr); gap:6px; margin-top:10px; }
+  .keys { display:grid; grid-template-columns:repeat(6, 1fr); gap:6px; margin:10px 0; }
+  .menu-options { max-height:34vh; overflow-y:auto; }
   .keys button { background:#30363d; color:#fff; padding:11px 0; }
   .choice small { display:block; font-weight:400; color:#c9d1d9; font-size:13px; }
   .choice.current { outline:2px solid var(--blue); }
@@ -333,8 +341,18 @@ function renderMenu(menu) {
   const press = async keys => {
     card.querySelectorAll("button").forEach(b => { b.disabled = true; });
     try { await api("/api/keys", { keys }); } catch (e) { alert(e.message); }
-    menuKey = ""; setTimeout(refresh, 400);
+    menuKey = null; setTimeout(refresh, 400); // whatever comes next is drawn, even "no menu"
   };
+  // The keys come first, so Esc is in reach however long the menu is.
+  const keys = el("div", "keys");
+  for (const [label, k] of [["Esc", "Escape"], ["↑", "Up"], ["↓", "Down"], ["←", "Left"], ["→", "Right"], ["Enter", "Enter"]]) {
+    const b = el("button", "", label);
+    b.onclick = () => press([k]);
+    keys.append(b);
+  }
+  card.append(keys);
+  const list = el("div", "menu-options");
+  card.append(list);
   if (menu.options.length) {
     const at = Math.max(0, menu.options.findIndex(o => o.current));
     menu.options.forEach((o, i) => {
@@ -342,18 +360,11 @@ function renderMenu(menu) {
       if (o.about) b.append(el("small", "", o.about));
       const steps = i - at;
       b.onclick = () => press([...Array(Math.abs(steps)).fill(steps > 0 ? "Down" : "Up"), "Enter"]);
-      card.append(b);
+      list.append(b);
     });
   } else {
-    card.append(el("div", "plan-text", menu.text));
+    list.append(el("div", "plan-text", menu.text));
   }
-  const keys = el("div", "keys");
-  for (const [label, k] of [["↑", "Up"], ["↓", "Down"], ["←", "Left"], ["→", "Right"], ["Enter", "Enter"], ["Esc", "Escape"]]) {
-    const b = el("button", "", label);
-    b.onclick = () => press([k]);
-    keys.append(b);
-  }
-  card.append(keys);
   $("menu").replaceChildren(card);
 }
 
@@ -790,6 +801,15 @@ addEventListener("resize", () => {
   clearTimeout(fitTimer);
   fitTimer = setTimeout(fitTerminal, 300);
 });
+
+// A short buzz and a pressed look on every tap, before the server has answered.
+document.addEventListener("pointerdown", e => {
+  const b = e.target.closest?.("button");
+  if (!b || b.disabled) return;
+  b.classList.add("pressed");
+  navigator.vibrate?.(8);
+  setTimeout(() => b.classList.remove("pressed"), 140);
+}, { passive: true });
 
 refresh();
 setInterval(refresh, 2000);
