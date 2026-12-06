@@ -1,15 +1,29 @@
 {
   "name": "hopd",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Move a live Claude Code session to your own server and drive it from your phone.",
+  "keywords": [
+    "claude",
+    "claude-code",
+    "ai",
+    "agent",
+    "remote",
+    "phone",
+    "ssh",
+    "server",
+    "session",
+    "cli"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Rares1212-dev/hopd.git"
+  },
+  "homepage": "https://github.com/Rares1212-dev/hopd#readme",
+  "bugs": "https://github.com/Rares1212-dev/hopd/issues",
   "type": "module",
-  "private": true,
   "engines": {
     "node": ">=22"
-  },
-  "scripts": {
-    "test": "node --test \"test/**/*.test.js\"",
-    "lint": "eslint ."
   },
   "bin": {
     "hopd": "bin/hopd.js"
@@ -18,6 +32,10 @@
     "bin",
     "src"
   ],
+  "scripts": {
+    "test": "node --test \"test/**/*.test.js\"",
+    "lint": "eslint ."
+  },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "eslint": "^10.16.0"

@@ -4,12 +4,12 @@ Close your laptop and Claude Code stops. Your session, its memory and your proje
 
 hopd moves a live Claude Code session to a server you own, with everything it needs to keep going, and brings it back when you return. Same conversation, same files, same memory.
 
-> **Status:** early. Moving sessions there and back, and driving them from your phone, work and are tested. Expect rough edges.
+> **Status:** early (0.1). Moving sessions there and back, and driving them from your phone, work and are tested. Expect rough edges.
 
 ## How it works
 
 ```
-hopd move --to you@your-server:/home/you/my-app
+npx hopd move --to you@your-server:/home/you/my-app
 ```
 
 - Picks the most recent Claude Code session of the current folder.
@@ -23,6 +23,18 @@ hopd move --to you@your-server:/home/you/my-app
 The phone page shows the conversation and lets you write to Claude. Claude works on its own, but before it runs a command, edits a file outside the project, touches `.env` or changes what Claude Code, git or MCP would run later (`.claude/`, `.git/`, `.mcp.json`), it asks, and your phone shows **Yes** and **No**. Reading files, editing inside the project and shell commands that only look (`ls`, `cat`, `grep`, `git status`, `git log` and the like, with no redirects or substitutions) need no answer. A phone that is already paired can open a used link again and goes straight in. No answer in 9 minutes counts as no.
 
 When Claude asks a multiple-choice question, the phone shows the options as buttons (or lets you type your own answer) and Claude gets your choice as if you had picked it in the terminal.
+
+**Yes, and always allow** trusts that kind of request until the next move: `npm test` commands, edits in one folder, fetches from one site. It is offered only where a narrow rule exists. Hidden files (`.env`, `.git`, `.claude`, `.bashrc`…), commands that destroy, publish or reach out (`rm`, `git push`, `npm publish`, `curl`…) and commands that run other commands (`sudo`, `timeout`, `bash`…) are always asked one at a time. **Always allowed** on the phone lists the rules and forgets them all.
+
+What else the phone does, the way you would on the laptop:
+
+- **`/`** lists the slash commands, your own and your skills included. Menus such as `/model`, `/effort` and rewind open as cards with buttons.
+- **`@`** finds a file in the project to mention.
+- **＋** sends photos; Claude sees them.
+- **Changes** shows what Claude changed since the last commit, file by file.
+- **Preview** opens a web app Claude started on the server (a dev server on port 5173, say) on your phone, through its own private link.
+- **Esc** interrupts, like on the laptop. **Mode** switches between asking, accepting edits and plan mode.
+- **Notify me** sends a notification when Claude finishes or needs an answer, but not while the page is on your screen.
 
 For anything without its own button, **Terminal** shows the real Claude Code screen with the keys you would press on a laptop (arrows, Enter, Esc, Tab, shift+Tab) and a box to type into it.
 
@@ -67,12 +79,13 @@ It says nothing unless the session of the folder you open is on the server.
 
 ## Install
 
-Not on npm yet. From a clone:
+Nothing to install on the laptop beyond Node.js:
 
 ```
-npm link
-hopd --help
+npx hopd --help
 ```
+
+Or keep it around with `npm install -g hopd`. hopd copies itself to the server on each move; there it needs only Node.js, Claude Code, `tmux` and `cloudflared`.
 
 ## Settings
 
@@ -107,7 +120,9 @@ Both sides keep backups of whatever they overwrite: `~/.hopd/backups` on each ma
 
 If the connection drops halfway, run the same command again. Nothing is left half applied.
 
-Only paired phones reach Claude; a link that leaks after you opened it is useless.
+Only paired phones reach Claude; a link that leaks after you opened it is useless. The API answers only the Hopd page itself, so no other web page open on your phone can drive it. A preview is behind its own gate: only the phone that asked for it gets in.
+
+To report a security problem, see [SECURITY.md](SECURITY.md).
 
 What it can't protect: anyone who controls your server can read the project and use your Claude login there. Use a server only you have access to.
 

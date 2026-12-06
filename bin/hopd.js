@@ -20,6 +20,7 @@ const USAGE = `usage:
   hopd status
   hopd phone [--list | --revoke <id|all>]   pair another phone, or manage the paired ones
   hopd log                                   what happened on the server: Claude's requests, your answers
+  hopd --version
 
 on the server:
   hopd serve <session> --project /path [--port 8787]`;
@@ -102,9 +103,11 @@ async function main(argv) {
       new: { type: 'boolean', default: false },
       here: { type: 'boolean', default: false },
       help: { type: 'boolean', short: 'h' },
+      version: { type: 'boolean', short: 'v' },
     },
   });
   const dryRun = opts['dry-run'];
+  if (opts.version) return console.log(JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version);
   if (opts.help || !command) return console.log(USAGE);
 
   if (command === 'move') {
