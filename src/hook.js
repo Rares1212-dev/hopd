@@ -6,18 +6,11 @@ import path from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { activityLog } from './activity.js';
-import { trustStore } from './trust.js';
+import { realPath, trustStore } from './trust.js';
 
 const SAFE = new Set(['Read', 'Glob', 'Grep', 'LS', 'TodoWrite', 'NotebookRead']);
 const EDITS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
 const KILLED_REASON = 'The hopd stop switch is on. Stop and wait for the user.';
-
-// Where a path really points, following symlinks in the part that already exists.
-function realPath(file) {
-  let existing = file;
-  while (!fs.existsSync(existing) && path.dirname(existing) !== existing) existing = path.dirname(existing);
-  return path.join(fs.realpathSync(existing), path.relative(existing, file));
-}
 
 const inside = (file, root) => {
   const rel = path.relative(fs.realpathSync(root), realPath(path.resolve(root, file)));

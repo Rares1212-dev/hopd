@@ -12,6 +12,7 @@ import { Resolver } from 'node:dns/promises';
 
 const COOKIE = 'hopd_preview';
 const IDLE = 2 * 60 * 60 * 1000;
+const ENTRY_TTL = 15 * 60 * 1000;
 const DENIED = 'This preview opens only from Hopd on your phone.';
 
 // `ss -ltnpH` lines to { port, host, pids }. Only the user's own processes show their pids.
@@ -52,7 +53,7 @@ const same = (a, b) => a.length === b.length && timingSafeEqual(Buffer.from(a), 
 // The gate: one-time entry links, then a cookie; requests go to the app with the Host it expects
 // (dev servers such as Vite refuse other hosts) and without hopd's own cookie.
 export function gate({ host, port, secret, onUse = () => {} }) {
-  const entries = new Set();
+  const entries = new Map();
   const allowed = req => same(cookieValue(req, COOKIE), secret);
   const headersFor = req => {
     const headers = { ...req.headers, host: `localhost:${port}` };
@@ -63,7 +64,8 @@ export function gate({ host, port, secret, onUse = () => {} }) {
   const server = http.createServer((req, res) => {
     onUse();
     const entry = /^\/__hopd\/([0-9a-f]{32})$/.exec(req.url ?? '')?.[1];
-    if (entry && entries.delete(entry)) {
+    const expires = entry && entries.get(entry);
+    if (expires && entries.delete(entry) && Date.now() < expires) {
       res.writeHead(303, { Location: '/', 'Set-Cookie': `${COOKIE}=${secret}; Path=/; HttpOnly; Secure; SameSite=Lax`, 'Cache-Control': 'no-store' });
       return res.end();
     }
@@ -96,10 +98,11 @@ export function gate({ host, port, secret, onUse = () => {} }) {
     app.on('error', () => { app.destroy(); socket.destroy(); });
     socket.on('close', () => app.destroy());
   });
-  // A fresh link for the phone; each one lets a browser in once.
+  // A fresh link for the phone; each one lets a browser in once, within 15 minutes.
   server.entry = () => {
     const token = randomBytes(16).toString('hex');
-    entries.add(token);
+    for (const [old, until] of entries) if (until < Date.now()) entries.delete(old);
+    entries.set(token, Date.now() + ENTRY_TTL);
     return token;
   };
   return server;

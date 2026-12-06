@@ -315,3 +315,10 @@ test('the input box is read between its rules, never from suggestions or menus',
   assert.equal(inputBox(menu), null, 'a menu hides the box');
   assert.equal(inputBox([rule, '❯ a long message that', '  wraps onto two lines', rule].join('\n')), 'a long message that\n  wraps onto two lines');
 });
+
+test('the API answers only the Hopd page, not another site the browser is on', async () => {
+  const from = site => fetch(`${base}/api/send`, { method: 'POST', body: JSON.stringify({ text: 'hi' }), headers: { cookie: phone.cookie, 'Sec-Fetch-Site': site } });
+  assert.equal((await from('same-site')).status, 403, 'a sibling *.trycloudflare.com page, such as a preview');
+  assert.equal((await from('cross-site')).status, 403);
+  assert.equal((await fetch(`${base}/api/state`, { headers: { cookie: phone.cookie, 'Sec-Fetch-Site': 'same-origin' } })).status, 200);
+});

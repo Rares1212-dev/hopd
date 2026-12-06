@@ -9,13 +9,34 @@ const TWO_WORDS = new Set(['npm', 'npx', 'pnpm', 'yarn', 'bun', 'git', 'cargo', 
   'uv', 'poetry', 'python', 'python3', 'node', 'deno', 'dotnet', 'mvn', 'gradle', 'kubectl', 'gh', 'composer', 'bundle', 'rails']);
 // Anything the shell could turn into another command, or a write to a file, keeps asking.
 const UNSAFE = /[`$<>(){}\\!\n\r]|(?<!&)&(?!&)/;
+// Programs that run whatever command follows them: trusting one would trust everything.
+const RUNS_OTHERS = new Set(['sudo', 'su', 'doas', 'env', 'eval', 'exec', 'command', 'builtin', 'source', '.', 'xargs',
+  'sh', 'bash', 'zsh', 'dash', 'ksh', 'fish', 'csh', 'tcsh', 'busybox', 'nohup', 'timeout', 'nice', 'ionice', 'time',
+  'watch', 'stdbuf', 'setsid', 'chroot', 'flock', 'script', 'parallel', 'unbuffer', 'strace', 'ltrace', 'ssh']);
+// Commands that destroy, publish or reach out: answered one at a time, never "always".
+const NEVER = new Set(['rm', 'rmdir', 'dd', 'mkfs', 'shred', 'truncate', 'chmod', 'chown', 'chgrp', 'kill', 'pkill', 'killall',
+  'reboot', 'shutdown', 'poweroff', 'systemctl', 'crontab', 'curl', 'wget', 'scp', 'sftp', 'rsync', 'nc', 'ncat', 'socat',
+  'git push', 'git reset', 'git clean', 'git checkout', 'git restore', 'git rebase', 'git filter-branch', 'git config',
+  'npm publish', 'npm unpublish', 'pnpm publish', 'yarn publish', 'bun publish', 'cargo publish', 'gh release', 'gh repo',
+  'docker run', 'docker exec', 'docker rm', 'docker rmi', 'kubectl delete', 'kubectl exec']);
 
 function commandPrefix(part) {
   const words = part.trim().split(/\s+/).filter(Boolean);
-  if (!words.length || /[=/]/.test(words[0]) || ['sudo', 'su', 'env', 'eval', 'exec', 'xargs', 'sh', 'bash', 'zsh'].includes(words[0])) return null;
-  if (!TWO_WORDS.has(words[0])) return words[0];
-  return words[1] && !words[1].startsWith('-') ? `${words[0]} ${words[1]}` : null;
+  if (!words.length || /[=/]/.test(words[0]) || RUNS_OTHERS.has(words[0])) return null;
+  const prefix = !TWO_WORDS.has(words[0]) ? words[0] : words[1] && !words[1].startsWith('-') ? `${words[0]} ${words[1]}` : null;
+  return prefix && !NEVER.has(prefix) ? prefix : null;
 }
+
+// Where a path really points, following symlinks in the part that already exists.
+export function realPath(file) {
+  let existing = file;
+  while (!fs.existsSync(existing) && path.dirname(existing) !== existing) existing = path.dirname(existing);
+  return path.join(fs.realpathSync(existing), path.relative(existing, file));
+}
+
+// Hidden files and folders (.env, .git, .claude, .mcp.json, .bashrc, .ssh…) hold secrets or decide
+// what runs later: an edit there always needs its own yes.
+const hidden = file => file.split('/').some(part => part.startsWith('.') && part !== '.' && part !== '..');
 
 const parts = command => command.split(/&&|\|\||;|\|/).map(p => p.trim()).filter(Boolean);
 
@@ -39,7 +60,13 @@ export function ruleFor(tool, input = {}) {
   if (['Edit', 'Write', 'MultiEdit', 'NotebookEdit'].includes(tool)) {
     const file = String(input.file_path || input.notebook_path || '');
     if (!path.posix.isAbsolute(file)) return null;
-    const dir = path.posix.dirname(path.posix.normalize(file));
+    // Followed through symlinks to where the edit really lands.
+    const written = path.posix.normalize(file);
+    let real = written;
+    // (The hook only runs on the server; Windows would put a drive letter in front.)
+    if (process.platform !== 'win32') { try { real = realPath(written); } catch { /* unreadable: as written */ } }
+    if (hidden(written) || hidden(real)) return null;
+    const dir = path.posix.dirname(real);
     return { tool: 'edit', match: dir, label: `edits in ${dir}` };
   }
   // Questions and plans need an answer every time; everything else is trusted by tool name.

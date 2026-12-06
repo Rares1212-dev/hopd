@@ -215,6 +215,10 @@ export function createBridge({ devices, activity, claude, transcript, approvals,
       });
       return res.end();
     }
+    // Only the page itself calls the API. Browsers say where a request comes from; another site
+    // (a preview of Claude's app included) is refused even if the browser attached the cookie.
+    const from = req.headers['sec-fetch-site'];
+    if (url.startsWith('/api/') && from && from !== 'same-origin') return send(403, 'not from the Hopd page', 'text/plain');
     if (!devices.check(cookie(req, COOKIE))) {
       return url === '/' ? send(403, NOT_PAIRED, 'text/plain; charset=utf-8') : send(404, 'not found', 'text/plain');
     }

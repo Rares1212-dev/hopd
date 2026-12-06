@@ -34,3 +34,18 @@ test('the store keeps each rule once and can forget them all', () => {
   store.clear();
   assert.deepEqual(store.rules(), []);
 });
+
+test('wrappers, destructive commands and hidden files are never trusted for always', () => {
+  for (const command of ['timeout 5 npm test', 'nohup npm start', 'nice make', 'rm -rf build', 'git push', 'git reset --hard',
+    'npm publish', 'curl https://example.com', 'ssh host ls', 'chmod +x run', 'docker run x']) {
+    assert.equal(ruleFor('Bash', { command }), null, command);
+  }
+  // A rule that somehow names one of them still does not let it through.
+  assert.ok(!isTrusted([{ tool: 'Bash', match: 'rm' }, { tool: 'Bash', match: 'timeout' }], 'Bash', { command: 'timeout 5 rm -rf ~' }));
+  for (const file of ['/srv/app/.env', '/srv/app/.git/hooks/pre-commit', '/srv/app/.claude/settings.json', '/srv/app/.mcp.json', '/home/u/.bashrc', '/home/u/.ssh/authorized_keys']) {
+    assert.equal(ruleFor('Edit', { file_path: file }), null, file);
+  }
+  const rules = [{ tool: 'edit', match: '/srv/app' }];
+  assert.ok(isTrusted(rules, 'Edit', { file_path: '/srv/app/index.html' }));
+  assert.ok(!isTrusted(rules, 'Write', { file_path: '/srv/app/.env' }), 'trusting a folder does not cover its secrets');
+});
