@@ -9,6 +9,12 @@ const PROMPT = '❯';
 // Keys the phone may press in the terminal. No Ctrl combinations: Ctrl+C or Ctrl+D would quit Claude.
 export const KEYS = new Set(['Up', 'Down', 'Left', 'Right', 'PPage', 'NPage', 'Enter', 'Escape', 'Tab', 'BTab', 'Space', 'BSpace', '1', '2', '3', '4', '5', '6', '7', '8', '9']);
 
+// Claude Code shows "esc to interrupt" under its input box while it works. On a phone-narrow
+// screen the line is cut short ("· esc to interru"), so only its start is matched.
+export function isBusy(screen) {
+  return /esc to interrupt/i.test(screen) || /(^|·)\s*esc to( i|…|$)/im.test(screen);
+}
+
 // The permission mode Claude Code shows under its input box; shift+Tab cycles through them.
 export function modeOf(screen) {
   const found = /(auto mode|plan mode|accept edits|bypass permissions) on/i.exec(screen);
@@ -26,6 +32,32 @@ export function planPrompt(screen) {
     if (found) options.push({ key: found[1], label: found[2], feedback: /what to change/i.test(found[2]) });
   }
   return options.length ? { options } : null;
+}
+
+// Any other menu Claude Code shows (/model, /effort, rewind…): a box that starts with a ▔ line and
+// ends with a hint like "Esc to cancel". Numbered choices come with their label and which one the
+// cursor is on; the phone moves the cursor there and presses Enter.
+export function menuPrompt(screen) {
+  const lines = screen.split('\n');
+  const top = lines.findLastIndex(l => /^\s*▔{8,}\s*$/.test(l));
+  if (top < 0) return null;
+  const box = lines.slice(top + 1);
+  // On a narrow screen the hint wraps ("… · Esc" / "to cancel"), so it is looked for across lines.
+  if (!/esc\s+to\s+(cancel|close|exit|go back)/i.test(box.join(' '))) return null;
+  const end = box.findLastIndex(l => l.trim());
+  const shown = box.slice(0, end + 1).map(l => l.replace(/\s+$/, ''));
+  const options = [];
+  for (const line of shown) {
+    const found = /^\s*(❯\s*)?(\d{1,2})\.\s+(.+)$/.exec(line);
+    if (!found) continue;
+    const [label, ...about] = found[3].trim().split(/\s{2,}/);
+    options.push({ key: found[2], label, about: about.join(' '), current: Boolean(found[1]) });
+  }
+  return {
+    title: shown.find(l => l.trim())?.trim() ?? '',
+    text: shown.join('\n').replace(/\n{3,}/g, '\n\n').trim(),
+    options,
+  };
 }
 
 // `killed` is a flag file: while it exists the approval hook denies every tool call.
@@ -106,7 +138,7 @@ export function claudeSession({ project, id, killed, name = 'hopd-claude', comma
 
   return {
     running, screen, view, start, send, stop, press, type, resize, pid, processes,
-    busy: () => /esc to interrupt/i.test(screen()),
+    busy: () => isBusy(screen()),
     killed: () => fs.existsSync(killed),
   };
 }

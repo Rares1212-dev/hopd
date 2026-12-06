@@ -1,29 +1,42 @@
 // Requests from the approval hook wait as files in pending/; the phone's answer lands in decided/.
 import fs from 'node:fs';
 import path from 'node:path';
+import { ruleFor, trustStore } from './trust.js';
 
 const REQUEST_ID = /^[0-9a-f]{12}$/;
 
 export function approvals(home) {
   const pendingDir = path.join(home, 'pending');
   const decidedDir = path.join(home, 'decided');
+  const trust = trustStore(home);
 
   function pending() {
     if (!fs.existsSync(pendingDir)) return [];
     return fs.readdirSync(pendingDir)
       .filter(n => n.endsWith('.json'))
       .flatMap(n => {
-        try { return [JSON.parse(fs.readFileSync(path.join(pendingDir, n), 'utf8'))]; } catch { return []; }
+        try {
+          const request = JSON.parse(fs.readFileSync(path.join(pendingDir, n), 'utf8'));
+          // What "Yes, always" would trust, shown on the button so the phone knows before it taps.
+          return [{ ...request, always: ruleFor(request.tool, request.input)?.label ?? null }];
+        } catch { return []; }
       })
       .sort((a, b) => a.ts - b.ts);
   }
 
   // false when there is no such request (already answered, timed out, or made up).
+  // "always" allows this one and trusts the same kind of request from now on.
   function decide(id, decision) {
-    if (!REQUEST_ID.test(id) || !['allow', 'deny'].includes(decision)) return false;
-    if (!fs.existsSync(path.join(pendingDir, `${id}.json`))) return false;
+    if (!REQUEST_ID.test(id) || !['allow', 'deny', 'always'].includes(decision)) return false;
+    let request;
+    try { request = JSON.parse(fs.readFileSync(path.join(pendingDir, `${id}.json`), 'utf8')); } catch { return false; }
+    if (decision === 'always') {
+      const rule = ruleFor(request.tool, request.input);
+      if (!rule) return false;
+      trust.add(rule);
+    }
     fs.mkdirSync(decidedDir, { recursive: true });
-    fs.writeFileSync(path.join(decidedDir, id), decision);
+    fs.writeFileSync(path.join(decidedDir, id), decision === 'deny' ? 'deny' : 'allow');
     return true;
   }
 
@@ -43,5 +56,5 @@ export function approvals(home) {
     return true;
   }
 
-  return { pending, decide, answer };
+  return { pending, decide, answer, trust };
 }

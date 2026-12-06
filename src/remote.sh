@@ -166,7 +166,7 @@ start_services() {
   mkdir -p "$HOME/.hopd"
   # A fresh move starts fresh: forget an old STOP from the phone and the phones paired before.
   # Quick tunnels get a new address each time, so those phones couldn't reach this one anyway.
-  rm -f "$HOME/.hopd/tunnel.log" "$HOME/.hopd/run-tunnel" "$HOME/.hopd/killed" "$HOME/.hopd/devices.json"
+  rm -f "$HOME/.hopd/tunnel.log" "$HOME/.hopd/run-tunnel" "$HOME/.hopd/killed" "$HOME/.hopd/devices.json" "$HOME/.hopd/trust.json"
   # Small launchers keep the quoting in bash instead of systemd's own syntax. They carry HOME and
   # PATH because systemd and an already running tmux server would hand them their own.
   printf '#!/usr/bin/env bash\nexport HOME=%q PATH=%q\nexec %q %q serve %q --project %q --port %q --name %q\n' \

@@ -48,9 +48,14 @@
   #tools button { flex:none; }
   #tools button { background:var(--panel); color:var(--dim); padding:7px 12px; font-size:14px; }
   #mode.on { color:var(--amber); }
-  #esc { display:none; margin-left:auto; color:var(--text); }
+  #esc { color:var(--text); }
+  #trusted { display:none; }
   #bell.on { color:var(--green); }
-  #plan { padding:0 12px; }
+  #plan, #menu { padding:0 12px; }
+  .keys { display:grid; grid-template-columns:repeat(6, 1fr); gap:6px; margin-top:10px; }
+  .keys button { background:#30363d; color:#fff; padding:11px 0; }
+  .choice small { display:block; font-weight:400; color:#c9d1d9; font-size:13px; }
+  .choice.current { outline:2px solid var(--blue); }
   .plan-text { max-height:45vh; overflow-y:auto; white-space:pre-wrap; overflow-wrap:anywhere; background:#0b0f14;
                padding:10px 12px; border-radius:8px; font-size:14px; margin:8px 0; }
   .choice { display:block; width:100%; margin:6px 0; padding:13px; color:#fff; font-weight:700; text-align:left; }
@@ -117,6 +122,7 @@
 <div id="banner"><p>Claude is stopped.</p><button id="start">Start Claude</button></div>
 <div id="signin"></div>
 <div id="plan"></div>
+<div id="menu"></div>
 <div id="asks"></div>
 <div id="tools">
   <button id="mode">Mode: …</button>
@@ -124,7 +130,8 @@
   <button id="slash">/</button>
   <button id="changes">Changes</button>
   <button id="preview">Preview</button>
-  <button id="esc">Interrupt</button>
+  <button id="esc">Esc</button>
+  <button id="trusted"></button>
 </div>
 <div id="attached"></div>
 <div id="popup"></div>
@@ -263,6 +270,12 @@ function renderAsks(asks) {
     no.onclick = () => decide(a.id, "deny", card);
     row.append(no, yes);
     card.append(title, el("pre", "", String(detail).slice(0, 1500)), row);
+    if (a.always) {
+      const always = el("button", "no choice", "Yes, and always allow " + a.always.replace(/`/g, ""));
+      always.style.cssText = "font-size:15px;font-weight:600;margin-top:10px";
+      always.onclick = () => decide(a.id, "always", card);
+      card.append(always);
+    }
     return card;
   }));
 }
@@ -305,6 +318,45 @@ function renderPlan(plan) {
   $("plan").replaceChildren(card);
 }
 
+// Any other menu Claude Code shows (/model, /effort, rewind…). Numbered choices become buttons
+// that move the cursor there and press Enter; the arrows and Esc cover the rest.
+let menuKey = "";
+function renderMenu(menu) {
+  const key = menu ? menu.text : "";
+  if (key === menuKey) return;
+  menuKey = key;
+  if (!menu) return $("menu").replaceChildren();
+  const card = el("div", "ask");
+  const title = el("div");
+  title.append(el("b", "", menu.title || "Claude Code is asking"));
+  card.append(title);
+  const press = async keys => {
+    card.querySelectorAll("button").forEach(b => { b.disabled = true; });
+    try { await api("/api/keys", { keys }); } catch (e) { alert(e.message); }
+    menuKey = ""; setTimeout(refresh, 400);
+  };
+  if (menu.options.length) {
+    const at = Math.max(0, menu.options.findIndex(o => o.current));
+    menu.options.forEach((o, i) => {
+      const b = el("button", "no choice" + (o.current ? " current" : ""), o.label);
+      if (o.about) b.append(el("small", "", o.about));
+      const steps = i - at;
+      b.onclick = () => press([...Array(Math.abs(steps)).fill(steps > 0 ? "Down" : "Up"), "Enter"]);
+      card.append(b);
+    });
+  } else {
+    card.append(el("div", "plan-text", menu.text));
+  }
+  const keys = el("div", "keys");
+  for (const [label, k] of [["↑", "Up"], ["↓", "Down"], ["←", "Left"], ["→", "Right"], ["Enter", "Enter"], ["Esc", "Escape"]]) {
+    const b = el("button", "", label);
+    b.onclick = () => press([k]);
+    keys.append(b);
+  }
+  card.append(keys);
+  $("menu").replaceChildren(card);
+}
+
 let signInUrl = null;
 function renderSignIn(info) {
   const box = $("signin");
@@ -339,7 +391,8 @@ async function decide(id, decision, card) {
 
 async function refresh() {
   try {
-    const s = await api("/api/state");
+    const looking = document.visibilityState === "visible" && document.hasFocus();
+    const s = await api("/api/state" + (looking ? "?looking=1" : ""));
     const dot = s.running ? (s.busy ? "busy" : "idle") : "";
     const label = !s.running ? (s.killed ? "stopped by you" : "not running") : s.busy ? "working…" : "ready";
     $("status").innerHTML = `<span class="dot ${dot}"></span>`;
@@ -347,14 +400,16 @@ async function refresh() {
     $("banner").style.display = s.running ? "none" : "block";
     $("send").disabled = sending;
     if (!outbox) lastSeen = s.messages.length ? s.messages[s.messages.length - 1].n : -1;
-    renderMessages(s.messages, s.busy && s.pending.length === 0 && !s.plan);
+    renderMessages(s.messages, s.busy && s.pending.length === 0 && !s.plan && !s.menu);
     renderPlan(s.plan);
+    renderMenu(s.menu);
     renderAsks(s.pending);
     renderSignIn(s.signIn);
     $("term-wait").style.display = s.pending.length ? "block" : "none";
     $("mode").textContent = "Mode: " + (MODES[s.mode] || s.mode);
     $("mode").classList[s.mode === "normal" ? "remove" : "add"]("on");
-    $("esc").style.display = s.busy ? "block" : "none";
+    $("trusted").style.display = s.trusted ? "block" : "none";
+    $("trusted").textContent = "Always allowed (" + s.trusted + ")";
   } catch (e) {
     $("status").textContent = "offline";
   }
@@ -382,7 +437,6 @@ async function sendMessage() {
     // Claude has it. Some commands never show up in the conversation, so don't wait for it forever.
     const sentOne = outbox;
     setTimeout(() => { if (outbox === sentOne) { outbox = null; lastCount = -2; refresh(); } }, 15000);
-    if (pendingScreen) { pendingScreen = false; setTimeout(openTerminal, 800); }
   } catch (e) {
     outbox = null; $("text").value = typed;
     alert("Not sent: " + (e.message.startsWith("{") ? JSON.parse(e.message).error : e.message));
@@ -424,7 +478,7 @@ $("photo").onchange = async () => {
 };
 
 // Typing / lists commands; @ lists the project's files. A pick fills in the text.
-let commands = null, pendingScreen = false, fileTimer = null;
+let commands = null, fileTimer = null;
 function closePopup() { $("popup").classList.remove("open"); $("popup").replaceChildren(); }
 function showPopup(items) {
   if (!items.length) return closePopup();
@@ -449,7 +503,6 @@ async function suggest() {
       .sort((a, b) => b.name.toLowerCase().startsWith(q) - a.name.toLowerCase().startsWith(q))
       .map(c => ["/" + c.name, c.description, () => {
         box.value = "/" + c.name + " ";
-        pendingScreen = c.screen;
         closePopup();
         if (c.screen) sendMessage(); else box.focus();
       }]));
@@ -500,6 +553,18 @@ $("changes").onclick = async () => {
   }));
 };
 
+$("trusted").onclick = async () => {
+  let rules = [];
+  try { rules = (await api("/api/trust")).rules; } catch (e) { return alert(e.message); }
+  const forget = el("button", "big", "Forget them all");
+  forget.onclick = async () => {
+    try { await api("/api/trust", {}); } catch (e) { return alert(e.message); }
+    $("sheet").classList.remove("open"); refresh();
+  };
+  openSheet("Always allowed", el("p", "", "These run without asking until you forget them or move the session again:"),
+    ...rules.map(r => el("pre", "", r.tool === "Bash" ? r.match + " …" : r.tool === "edit" ? "edits in " + r.match : r.tool + (r.match !== r.tool ? " " + r.match : ""))), forget);
+};
+
 $("preview").onclick = async () => {
   openSheet("Preview", el("p", "", "Looking for apps Claude started…"));
   let ports;
@@ -508,7 +573,7 @@ $("preview").onclick = async () => {
   openSheet("Preview", el("p", "", "Apps Claude started on the server:"), ...ports.map(port => {
     const b = el("button", "big", "Open the app on port " + port);
     b.onclick = async () => {
-      b.disabled = true; b.textContent = "Starting the preview… (up to 30 s)";
+      b.disabled = true; b.textContent = "Starting the preview… (up to a minute)";
       try {
         const { url } = await api("/api/preview", { port });
         const link = el("a", "big", "Open port " + port + " ↗");
@@ -544,7 +609,23 @@ async function subscribe() {
   $("bell").textContent = "🔔 On";
   $("bell").classList.add("on");
 }
+async function unsubscribe() {
+  const reg = await navigator.serviceWorker.getRegistration(base + "/sw.js");
+  const sub = await reg?.pushManager.getSubscription();
+  if (sub) {
+    await api("/api/push", { off: true, endpoint: sub.endpoint });
+    await sub.unsubscribe();
+  }
+  localStorage.setItem("hopd-quiet", "1");
+  $("bell").textContent = "🔕 Off";
+  $("bell").classList.remove("on");
+}
 $("bell").onclick = async () => {
+  if ($("bell").classList.contains("on")) {
+    try { await unsubscribe(); } catch (e) { alert("Could not turn off notifications: " + e.message); }
+    return;
+  }
+  localStorage.removeItem("hopd-quiet");
   if (!pushReady) {
     return alert(/iPhone|iPad/.test(navigator.userAgent)
       ? "On iPhone, notifications need Hopd on the Home Screen: tap Share, then Add to Home Screen, open Hopd from there and tap this again."
@@ -556,7 +637,8 @@ $("bell").onclick = async () => {
   } catch (e) { alert("Could not turn on notifications: " + e.message); }
 };
 // Already allowed: renew quietly, in case the server or the browser forgot the subscription.
-if (pushReady && Notification.permission === "granted") subscribe().catch(() => {});
+// Turned off on this phone stays off.
+if (pushReady && Notification.permission === "granted" && !localStorage.getItem("hopd-quiet")) subscribe().catch(() => {});
 $("text").addEventListener("keydown", e => {
   if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendMessage(); }
 });
@@ -711,6 +793,8 @@ addEventListener("resize", () => {
 
 refresh();
 setInterval(refresh, 2000);
+document.addEventListener("visibilitychange", refresh);
+addEventListener("focus", refresh);
 </script>
 </body>
 </html>

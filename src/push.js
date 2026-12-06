@@ -113,5 +113,8 @@ export function pushStore(home, { post = fetch } = {}) {
     return delivered;
   }
 
-  return { publicKey: () => keys().publicKey, subscribe, send, count: () => read(subsFile, []).length };
+  // A phone that turned notifications off.
+  const unsubscribe = endpoint => write(subsFile, read(subsFile, []).filter(s => s.endpoint !== endpoint));
+
+  return { publicKey: () => keys().publicKey, subscribe, unsubscribe, send, count: () => read(subsFile, []).length };
 }

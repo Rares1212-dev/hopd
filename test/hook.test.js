@@ -180,3 +180,22 @@ test('plans go to their approval screen, and plan files need no answer', () => {
     if (before === undefined) delete process.env.CLAUDE_CONFIG_DIR; else process.env.CLAUDE_CONFIG_DIR = before;
   }
 });
+
+test('"yes, always" lets the same kind of request through without asking', async () => {
+  const { home, project } = setup();
+  const phone = approvals(home);
+  const answerAlways = async () => {
+    for (let i = 0; i < 50 && !phone.pending().length; i++) await sleep(20);
+    const [request] = phone.pending();
+    assert.equal(request.always, '`npm run`, `git commit` commands');
+    assert.ok(phone.decide(request.id, 'always'));
+  };
+  const first = event(project, 'Bash', { command: 'npm run build && git commit -m wip' });
+  const [yes] = await Promise.all([decide(first, { home, poll: 20 }), answerAlways()]);
+  assert.equal(yes[0], 'allow');
+  assert.deepEqual(await decide(event(project, 'Bash', { command: 'npm run lint' }), { home, wait: 50, poll: 10 }), ['allow', 'trusted on the phone']);
+  assert.equal((await decide(event(project, 'Bash', { command: 'npm publish' }), { home, wait: 50, poll: 10 }))[0], 'deny', 'another npm command still asks');
+  assert.equal((await decide(event(project, 'Bash', { command: 'npm run x > /etc/passwd' }), { home, wait: 50, poll: 10 }))[0], 'deny', 'a redirect still asks');
+  phone.trust.clear();
+  assert.equal((await decide(event(project, 'Bash', { command: 'npm run lint' }), { home, wait: 50, poll: 10 }))[0], 'deny', 'forgotten');
+});

@@ -8,6 +8,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { Resolver } from 'node:dns/promises';
 
 const COOKIE = 'hopd_preview';
 const IDLE = 2 * 60 * 60 * 1000;
@@ -30,7 +31,22 @@ export function listening(text) {
   return out;
 }
 
-const cookieValue = (req, name) => (req.headers.cookie ?? '').split(';').map(p => p.trim().split('=')).find(([k]) => k === name)?.slice(1).join('=') ?? '';
+// A new tunnel's name takes a few seconds to appear in DNS. Anyone who looks it up before that is
+// told it does not exist and keeps that answer for a while (the phone shows "DNS_PROBE_FINISHED_NXDOMAIN"),
+// so the link is handed over only once public resolvers know the name. They are asked directly,
+// so this machine's own cache never learns the early "no".
+const PUBLIC_DNS = new Resolver({ timeout: 3000, tries: 1 });
+PUBLIC_DNS.setServers(['1.1.1.1', '8.8.8.8']);
+export async function published(host, lookup = name => PUBLIC_DNS.resolve4(name), tries = 30, pause = 1000) {
+  for (let i = 0; i < tries; i++) {
+    const found = await lookup(host).catch(() => []);
+    if (found.length) return;
+    await new Promise(r => setTimeout(r, pause));
+  }
+  throw new Error('the preview tunnel started but its address never showed up in DNS');
+}
+
+const cookieValue =(req, name) => (req.headers.cookie ?? '').split(';').map(p => p.trim().split('=')).find(([k]) => k === name)?.slice(1).join('=') ?? '';
 const same = (a, b) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 
 // The gate: one-time entry links, then a cookie; requests go to the app with the Host it expects
@@ -93,7 +109,7 @@ export function gate({ host, port, secret, onUse = () => {} }) {
  * processes: () => pids started under Claude. self: () => Claude's own pid (it listens on a port of its
  * own, which is not an app). cloudflared: its path, or null.
  */
-export function previews({ project, processes, self = () => null, cloudflared, ss = () => spawnSync('ss', ['-ltnpH'], { encoding: 'utf8' }).stdout ?? '' }) {
+export function previews({ project, processes, self = () => null, cloudflared, lookup = undefined, ss = () => spawnSync('ss', ['-ltnpH'], { encoding: 'utf8' }).stdout ?? '' }) {
   let active = null;
   const root = fs.realpathSync(project);
   const inProject = pid => {
@@ -135,15 +151,19 @@ export function previews({ project, processes, self = () => null, cloudflared, s
     const server = gate({ host: target.host, port: target.port, secret, onUse: () => { used = Date.now(); } });
     await new Promise((resolve, reject) => server.once('error', reject).listen(0, '127.0.0.1', resolve));
     const tunnel = spawn(cloudflared, ['tunnel', '--no-autoupdate', '--url', `http://127.0.0.1:${server.address().port}`], { stdio: ['ignore', 'ignore', 'pipe'] });
+    // Wait for the address and for the tunnel to be connected.
     const url = await new Promise((resolve, reject) => {
       let log = '';
       const timer = setTimeout(() => reject(new Error('the preview tunnel did not start in 40 seconds')), 40_000);
       tunnel.stderr.on('data', chunk => {
         log += chunk;
         const found = /https:\/\/[a-z0-9-]+\.trycloudflare\.com/.exec(log);
-        if (found) { clearTimeout(timer); resolve(found[0]); }
+        if (found && /Registered tunnel connection/.test(log)) { clearTimeout(timer); resolve(found[0]); }
       });
       tunnel.on('exit', () => { clearTimeout(timer); reject(new Error('the preview tunnel stopped')); });
+    }).then(async found => {
+      await published(new URL(found).hostname, lookup);
+      return found;
     }).catch(e => { tunnel.kill(); server.close(); throw e; });
     const idle = setInterval(() => { if (Date.now() - used > IDLE) stop(); }, 60_000);
     idle.unref();

@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { claudeSession, planPrompt } from './claude.js';
+import { claudeSession, isBusy, planPrompt } from './claude.js';
 import { createBridge } from './bridge.js';
 import { approvals } from './approvals.js';
 import { devices } from './devices.js';
@@ -53,6 +53,8 @@ export async function serve({ project, id, port = 8787, home = path.join(os.home
     const file = transcriptFile(configDir, project, id);
     return file ? fs.readFileSync(file, 'utf8') : null;
   };
+  let lookedAt = 0;
+  const presence = { seen: () => { lookedAt = Date.now(); } };
   const server = createBridge({
     devices: devices(home),
     activity: activityLog(home),
@@ -68,6 +70,7 @@ export async function serve({ project, id, port = 8787, home = path.join(os.home
     transcript,
     workspace: workspace({ project, configDir, home }),
     previews: preview,
+    presence,
   });
   await new Promise((resolve, reject) => server.once('error', reject).listen(port, '127.0.0.1', resolve)).catch(e => {
     throw e.code === 'EADDRINUSE' ? new Error(`port ${port} is already used by another program on this machine; pick a free one with --port`) : e;
@@ -86,11 +89,13 @@ export async function serve({ project, id, port = 8787, home = path.join(os.home
     if (!push.count()) return;
     const screen = claude.screen();
     const due = look({
-      busy: /esc to interrupt/i.test(screen),
+      busy: isBusy(screen),
       pending: pending.pending(),
       plan: planPrompt(screen),
       lastReply: () => lastReply(transcript() ?? ''),
     });
+    // Nobody needs a buzz about what they are watching on the page right now.
+    if (Date.now() - lookedAt < 8000) return;
     for (const message of due) push.send(message).catch(() => {});
   }, 3000);
   server.on('close', () => { clearInterval(timer); clearInterval(notifier); preview.stop(); });

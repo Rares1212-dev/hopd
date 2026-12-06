@@ -6,6 +6,7 @@ import path from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { activityLog } from './activity.js';
+import { trustStore } from './trust.js';
 
 const SAFE = new Set(['Read', 'Glob', 'Grep', 'LS', 'TodoWrite', 'NotebookRead']);
 const EDITS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
@@ -92,6 +93,11 @@ export async function decide(event, { home, wait = 540_000, poll = 500 }) {
     else if (EDITS.has(tool)) outcome('allow', quick[1], { file });
     else if (tool === 'Bash') outcome('allow', quick[1], { command: event.tool_input.command });
     return quick;
+  }
+
+  if (trustStore(home).trusted(tool, event.tool_input)) {
+    outcome('allow', 'trusted on the phone', tool === 'Bash' ? { command: event.tool_input.command } : {});
+    return ['allow', 'trusted on the phone'];
   }
 
   const id = randomBytes(6).toString('hex');

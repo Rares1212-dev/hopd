@@ -4,7 +4,7 @@ import http from 'node:http';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { parseMessages, signInPrompt, lastPlan } from './transcript.js';
 import { deviceLabel } from './devices.js';
-import { KEYS, modeOf, planPrompt } from './claude.js';
+import { KEYS, isBusy, menuPrompt, modeOf, planPrompt } from './claude.js';
 import { leavesSession } from './workspace.js';
 
 const MAX_BODY = 16_000;
@@ -17,7 +17,7 @@ const HEADERS = {
 
 // The page talks only to this server and can't be framed or load anything from elsewhere.
 const PAGE_HEADERS = {
-  'Content-Security-Policy': "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+  'Content-Security-Policy': "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data: blob:; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
 };
 
 // Served to anyone: they hold nothing private, and browsers fetch them without the pairing cookie.
@@ -66,9 +66,9 @@ async function readJson(req) {
  * claude: the session from claude.js. transcript: () => the transcript text or null.
  * approvals: { pending(), decide(id, decision) }. devices: from devices.js. activity: from activity.js.
  * page: the phone page's HTML. files: { path: { type, body } } served without pairing (service worker,
- * icons). push: from push.js, for notifications. workspace: from workspace.js. previews: from preview.js.
+ * icons). push: from push.js, for notifications. presence: { seen() }, told when the page is on screen. workspace: from workspace.js. previews: from preview.js.
  */
-export function createBridge({ devices, activity, claude, transcript, approvals, page, files = {}, push = null, workspace = null, previews = null }) {
+export function createBridge({ devices, activity, claude, transcript, approvals, page, files = {}, push = null, workspace = null, previews = null, presence = { seen() {} } }) {
   const need = (thing, what) => {
     if (!thing) throw new BadRequest(`${what} is not available here`);
     return thing;
@@ -79,11 +79,13 @@ export function createBridge({ devices, activity, claude, transcript, approvals,
     const plan = planPrompt(screen);
     return {
       plan: plan && { ...plan, text: (text && lastPlan(text)) ?? '' },
+      menu: plan ? null : menuPrompt(screen),
       running: claude.running(),
-      busy: /esc to interrupt/i.test(screen),
+      busy: isBusy(screen),
       mode: modeOf(screen),
       killed: claude.killed(),
       pending: approvals.pending(),
+      trusted: approvals.trust?.rules().length ?? 0,
       signIn: signInPrompt(screen),
       messages: text ? parseMessages(text) : [],
     };
@@ -91,7 +93,11 @@ export function createBridge({ devices, activity, claude, transcript, approvals,
 
   const routes = {
     'GET /': () => ({ type: 'text/html; charset=utf-8', body: page, headers: PAGE_HEADERS }),
-    'GET /api/state': () => state(),
+    // The page says when it is on screen, so nothing buzzes the phone while you are looking at it.
+    'GET /api/state': query => {
+      if (query.looking) presence.seen();
+      return state();
+    },
     'GET /api/terminal': () => ({ text: claude.view() }),
     'POST /api/send': async body => {
       const text = String(body.text ?? '').slice(0, 8000);
@@ -135,8 +141,17 @@ export function createBridge({ devices, activity, claude, transcript, approvals,
       return { key: push.publicKey() };
     },
     'POST /api/push': body => {
+      if (body.off) {
+        push?.unsubscribe(String(body.endpoint ?? ''));
+        return activity.add('notifications off');
+      }
       if (!push?.subscribe(body.subscription, body.origin)) throw new BadRequest('bad subscription');
       activity.add('notifications on');
+    },
+    'GET /api/trust': () => ({ rules: approvals.trust?.rules() ?? [] }),
+    'POST /api/trust': () => {
+      approvals.trust?.clear();
+      activity.add('trust cleared');
     },
     'GET /api/commands': () => ({ commands: need(workspace, 'Commands').commands() }),
     'GET /api/files': query => ({ files: need(workspace, 'File search').files(String(query.q ?? '').slice(0, 200)) }),
@@ -165,7 +180,7 @@ export function createBridge({ devices, activity, claude, transcript, approvals,
         return;
       }
       const decision = String(body.decision ?? '');
-      if (!approvals.decide(id, decision)) throw new BadRequest('no such request');
+      if (!approvals.decide(id, decision)) throw new BadRequest(decision === 'always' ? 'this request cannot be trusted for always' : 'no such request');
       activity.add('answer', { id, decision });
     },
   };

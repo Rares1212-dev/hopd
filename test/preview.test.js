@@ -54,7 +54,7 @@ test('the gate lets in the phone once, then passes requests to the app', async (
 });
 
 test('live reload sockets go through the gate too', async () => {
-  const app = net.createServer(socket => socket.once('data', d => socket.end(`HTTP/1.1 101 Switching Protocols\r\n\r\necho:${/^Host: (.+)$/mi.exec(d.toString())[1].trim()}`)));
+  const app = net.createServer(socket => socket.on('error', () => {}).once('data', d => socket.end(`HTTP/1.1 101 Switching Protocols\r\n\r\necho:${/^Host: (.+)$/mi.exec(d.toString())[1].trim()}`)));
   const appPort = await listen(app);
   const door = gate({ host: '127.0.0.1', port: appPort, secret: 'd'.repeat(64) });
   const port = await listen(door);
@@ -71,4 +71,12 @@ test('live reload sockets go through the gate too', async () => {
     assert.match(answer, /^HTTP\/1\.1 101/);
     assert.ok(answer.endsWith(`echo:localhost:${appPort}`), 'the app saw its own host name');
   } finally { door.close(); app.close(); }
+});
+
+test('the link waits until the tunnel name is in DNS', async () => {
+  const { published } = await import('../src/preview.js');
+  let asked = 0;
+  await published('x.trycloudflare.com', async () => (++asked < 3 ? [] : ['104.16.0.1']), 10, 1);
+  assert.equal(asked, 3);
+  await assert.rejects(published('x.trycloudflare.com', async () => { throw new Error('ENOTFOUND'); }, 3, 1), /never showed up/);
 });

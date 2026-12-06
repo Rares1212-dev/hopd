@@ -18,7 +18,8 @@ test('the phone page script runs', () => {
     set: () => true,
   });
   const globals = {
-    document: { getElementById: node, createElement: node, createTextNode: node },
+    document: { getElementById: node, createElement: node, createTextNode: node, addEventListener() {}, visibilityState: 'visible', hasFocus: () => true },
+    localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
     location: { pathname: '/' },
     fetch: () => new Promise(() => {}),
     addEventListener() {}, setInterval() {}, setTimeout() {}, clearInterval() {}, clearTimeout() {},

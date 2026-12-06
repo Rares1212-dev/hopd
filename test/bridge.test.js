@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createBridge } from '../src/bridge.js';
-import { modeOf, planPrompt } from '../src/claude.js';
+import { isBusy, menuPrompt, modeOf, planPrompt } from '../src/claude.js';
 import { approvals } from '../src/approvals.js';
 import { devices } from '../src/devices.js';
 import { activityLog } from '../src/activity.js';
@@ -257,4 +257,50 @@ test('previews open only the ports Claude started', async () => {
   assert.equal((await (await post('/api/preview', { port: 5173 })).json()).url, 'https://x.trycloudflare.com/__hopd/t');
   const refused = await post('/api/preview', { port: 22 });
   assert.equal(refused.status, 400);
+});
+
+test('Claude counts as working even when the status line is cut short', () => {
+  assert.ok(isBusy('  ⏵⏵ auto mode on · esc to interrupt'));
+  assert.ok(isBusy('  ⏵⏵ auto mode on · esc to interru'));
+  assert.ok(isBusy('  ⏵⏵ auto mode on · esc to…'));
+  assert.ok(isBusy('  esc to interrupt'));
+  assert.ok(!isBusy('  ⏵⏵ auto mode on (shift+tab to cycle)'));
+  assert.ok(!isBusy('  ↑/↓ to navigate · Enter to continue · Esc to cancel'));
+  assert.ok(!isBusy(' Esc to exit · To add it, press ↓'));
+});
+
+test('"yes, always" and the list of what is trusted', async () => {
+  assert.equal((await post('/api/decide', { id: 'aaaaaaaaaaaa', decision: 'always' })).status, 400, 'no such request');
+  assert.deepEqual(await (await get('/api/trust')).json(), { rules: [] });
+  assert.equal((await post('/api/trust', {})).status, 200);
+  assert.equal((await (await get('/api/state')).json()).trusted, 0);
+});
+
+test('Claude Code menus become a card: numbered choices, or the box as text', () => {
+  const model = [
+    '❯ /model',
+    '▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔',
+    '  Select model',
+    '  Your pick is the default for new',
+    '',
+    '    1.  Default (recom…  Opus 5.5',
+    '  ❯ 2.  Opus 5.5 ✔       For complex',
+    '                         work',
+    '    3.  Sonnet 5.5       Most',
+    '    ▸   More models',
+    '  s to use this session only · Enter',
+    '  to save · Esc to cancel',
+  ].join('\n');
+  const menu = menuPrompt(model);
+  assert.equal(menu.title, 'Select model');
+  assert.deepEqual(menu.options, [
+    { key: '1', label: 'Default (recom…', about: 'Opus 5.5', current: false },
+    { key: '2', label: 'Opus 5.5 ✔', about: 'For complex', current: true },
+    { key: '3', label: 'Sonnet 5.5', about: 'Most', current: false },
+  ]);
+  const effort = menuPrompt('▔▔▔▔▔▔▔▔▔▔\n  Effort\n       ‹ medium ›\n  ←/→ to adjust · Enter to save · Esc\n  to cancel');
+  assert.deepEqual([effort.title, effort.options], ['Effort', []]);
+  assert.match(effort.text, /‹ medium ›/);
+  assert.equal(menuPrompt('❯ \n  ⏵⏵ auto mode on (shift+tab to cycle)'), null, 'no menu open');
+  assert.equal(menuPrompt('▔▔▔▔▔▔▔▔▔▔\n  Rewind\n  ❯ (current)'), null, 'a box without its closing hint is not trusted');
 });

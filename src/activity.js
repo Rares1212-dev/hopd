@@ -34,12 +34,14 @@ export function describe({ ts, event, ...d }) {
     keys: () => `phone pressed ${d.keys.join(' ')} in the terminal`,
     typed: () => `phone typed in the terminal: ${clip(d.text)}`,
     stop: () => 'phone pressed STOP',
-    answer: () => `phone answered ${d.decision === 'allow' ? 'yes' : 'no'}`,
+    answer: () => `phone answered ${{ allow: 'yes', always: 'yes, always' }[d.decision] ?? 'no'}`,
     answered: () => `phone answered Claude's question: ${clip(Object.values(d.answers ?? {}).join(' / '))}`,
     paired: () => `a phone was paired (${d.label})`,
     'pair refused': () => `a spent or wrong pairing link was opened (from ${d.from})`,
     revoked: () => `phone ${d.id} was removed`,
     'notifications on': () => 'a phone turned on notifications',
+    'notifications off': () => 'a phone turned off notifications',
+    'trust cleared': () => 'phone forgot every "yes, always"',
   }[event];
   return `${ts.slice(0, 16).replace('T', ' ')}  ${what ? what() : event}`;
 }
