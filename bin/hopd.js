@@ -12,6 +12,7 @@ import { devices } from '../src/devices.js';
 import { activityLog, describe } from '../src/activity.js';
 import { awayNotice } from '../src/notice.js';
 import { qrText } from '../src/qr.js';
+import { published } from '../src/preview.js';
 
 const USAGE = `usage:
   hopd move [session] --to user@host:/path [--key file] [--port 8787] [--no-start] [--dry-run] [--force]
@@ -189,6 +190,12 @@ async function main(argv) {
     const port = Number(opts.port);
     await serve({ project: path.resolve(opts.project), id: session, port, name: opts.name });
     return console.log(`hopd is serving ${session} on 127.0.0.1:${port}`);
+  }
+
+  // Run on the server before the link is shown: a phone that looks the name up too early keeps "no such name".
+  if (command === 'published') {
+    if (!session) throw new HopdError('published needs a host name');
+    return published(session);
   }
 
   throw new HopdError(`unknown command "${command}"\n${USAGE}`);

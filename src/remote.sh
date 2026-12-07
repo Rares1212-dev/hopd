@@ -205,9 +205,11 @@ link() {
   if [ -f "$HOME/.hopd/run-tunnel" ]; then
     for i in $(seq 60); do
       url=$(grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' "$HOME/.hopd/tunnel.log" 2>/dev/null | head -1 || true)
-      if [ -n "$url" ]; then break; fi
+      if [ -n "$url" ] && grep -q 'Registered tunnel connection' "$HOME/.hopd/tunnel.log"; then break; fi
       sleep 0.5
     done
+    # Best effort: the link still works later if public DNS is slow today.
+    if [ -n "$url" ]; then "$node" "$HOME/.hopd/app/bin/hopd.js" published "${url#https://}" >&2 || true; fi
   fi
   "$node" "$HOME/.hopd/app/bin/hopd.js" phone --here --new
   printf '%s
