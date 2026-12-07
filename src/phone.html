@@ -136,7 +136,8 @@
             border-top:0.5px solid rgba(255,255,255,0.14); box-shadow:inset 0 1px 0 rgba(255,255,255,0.10), 0 -20px 50px rgba(0,0,0,0.5);
             animation:rise .45s var(--ease) both; padding-bottom:env(safe-area-inset-bottom); }
   @keyframes rise { from { transform:translateY(100%); } }
-  .grab { display:flex; justify-content:center; padding:10px 0 16px; }
+  .grab { display:flex; justify-content:center; padding:10px 0 16px; cursor:grab; }
+  .bottom, .confirm { touch-action:none; } .drawer { touch-action:pan-y; } .bottom-body.scrolls { touch-action:pan-y; }
   .grab span { width:40px; height:5px; border-radius:3px; background:rgba(255,255,255,0.22); }
   .bottom-body { overflow-y:auto; padding:10px 16px 26px; display:flex; flex-direction:column; gap:12px; }
   .tiles { display:flex; gap:10px; }
@@ -155,12 +156,20 @@
   .panel-list button { height:42px; padding:0 8px; border-radius:10px; display:flex; align-items:center; gap:12px; text-align:left; font-size:14.5px; color:var(--soft); }
   .panel-list button span { color:var(--faint); }
   .pill-btn { height:36px; padding:0 16px; border-radius:18px; font-size:14px; font-weight:600; flex:none; }
-  .mode-row { padding:14px 16px; border-radius:18px; background:rgba(255,255,255,0.05); border:1px solid rgba(255,255,255,0.08); display:flex; align-items:center; gap:14px; text-align:left; width:100%; }
-  .mode-row.on { background:rgba(91,155,255,0.12); border-color:rgba(91,155,255,0.35); }
+  .mode-row { position:relative; padding:14px 16px 14px 14px; border-radius:20px; display:flex; align-items:center; gap:14px; text-align:left; width:100%;
+              background:linear-gradient(135deg, rgba(255,255,255,0.09), rgba(255,255,255,0.03)); border:0.5px solid rgba(255,255,255,0.12);
+              -webkit-backdrop-filter:blur(20px) saturate(160%); backdrop-filter:blur(20px) saturate(160%);
+              box-shadow:inset 0 0.5px 0 rgba(255,255,255,0.18), 0 8px 24px -10px rgba(0,0,0,0.6); }
+  .mode-row::after { content:""; position:absolute; left:24px; right:24px; top:0; height:1px; pointer-events:none;
+                     background:linear-gradient(90deg, transparent, rgba(255,255,255,0.22), transparent); }
+  .mode-row.on { background:linear-gradient(135deg, rgba(91,155,255,0.22), rgba(91,155,255,0.07)); border-color:rgba(91,155,255,0.40); }
+  .mode-icon { width:42px; height:42px; flex:none; border-radius:13px; display:flex; align-items:center; justify-content:center; color:var(--soft);
+               background:rgba(255,255,255,0.07); border:0.5px solid rgba(255,255,255,0.12); box-shadow:inset 0 0.5px 0 rgba(255,255,255,0.15); }
+  .mode-row.on .mode-icon { color:#A9C9FF; background:rgba(91,155,255,0.18); border-color:rgba(91,155,255,0.35); }
   .mode-row div { flex:1; min-width:0; display:flex; flex-direction:column; gap:4px; }
   .mode-row b { font-size:16px; font-weight:500; color:var(--soft); } .mode-row.on b { color:#A9C9FF; }
   .mode-row div span { font-size:13.5px; line-height:1.4; color:var(--dim); }
-  .mode-row > span { color:#7FB0FF; opacity:0; } .mode-row.on > span { opacity:1; }
+  .mode-row > span:last-child { color:#7FB0FF; opacity:0; } .mode-row.on > span:last-child { opacity:1; }
   .sum-head { display:grid; grid-template-columns:44px minmax(0,1fr) 44px; align-items:center; padding:0 10px 4px; }
   .sum-head div { display:flex; flex-direction:column; align-items:center; gap:2px; min-width:0; }
   .sum-head b { font-size:17px; font-weight:600; } .sum-head div span { font-size:12px; color:var(--faint); }
@@ -704,10 +713,10 @@ function updateAct() {
 
 // Claude Code's permission modes, in the order shift+Tab goes through them.
 const MODES = [
-  ["normal", "Ask", "Claude asks before each edit or command."],
-  ["accept", "Accept edits", "Claude edits files on its own and asks before commands."],
-  ["plan", "Plan", "Claude only thinks and proposes a plan. Nothing changes until you approve it."],
-  ["auto", "Auto", "Claude edits files and runs commands on its own, without asking at every step."],
+  ["normal", "Ask", "Claude asks before each edit or command.", I('<path d="M5 5h14v10H9l-4 4z"/><path d="M10 9.2a2 2 0 1 1 2.6 1.9c-.4.2-.6.5-.6.9"/><path d="M12 13.5h.01"/>', 20)],
+  ["accept", "Accept edits", "Claude edits files on its own and asks before commands.", I('<path d="M4 20h4L18.5 9.5a2.12 2.12 0 0 0-3-3L5 17v3z"/><path d="M13.5 8.5l2 2"/><path d="M14 19l2 2 4-4"/>', 20)],
+  ["plan", "Plan", "Claude only thinks and proposes a plan. Nothing changes until you approve it.", I('<path d="M9 4 4 6v14l5-2 6 2 5-2V4l-5 2z"/><path d="M9 4v14M15 6v14"/>', 20)],
+  ["auto", "Auto", "Claude edits files and runs commands on its own, without asking at every step.", I('<path d="M13 3 5 13.5h6L10 21l8-10.5h-6z"/>', 20)],
 ];
 const modeName = m => MODES.find(([key]) => key === m)?.[1] ?? m;
 
@@ -903,6 +912,60 @@ function bottomSheet(...nodes) {
   grab.append(el("span"));
   sheet.append(grab, ...nodes);
   openLayer(sheet);
+  swipeAway(sheet, "down");
+}
+
+// Sheets follow the finger and close when let go far enough; a short drag springs back. A drag
+// starts anywhere on the sheet, buttons included (a drag is not a tap), but not inside a list that scrolls.
+function swipeAway(panel, direction) {
+  const sign = direction === "left" ? -1 : 1;
+  const axis = direction === "left" ? "X" : "Y";
+  const scrim = $("layer").querySelector(".scrim");
+  let start = null, moved = 0, dragged = false;
+  // Lists that scroll keep the finger for scrolling; checked again when the content changes.
+  const fit = () => panel.querySelectorAll(".bottom-body").forEach(b => b.classList.toggle("scrolls", b.scrollHeight > b.clientHeight));
+  fit();
+  new MutationObserver(() => requestAnimationFrame(fit)).observe(panel, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
+  const along = e => (axis === "X" ? e.clientX : e.clientY);
+  panel.addEventListener("pointerdown", e => {
+    if (e.target.closest("a, textarea, input, .scrolls")) return;
+    start = along(e);
+    moved = 0;
+  });
+  panel.addEventListener("pointermove", e => {
+    if (start === null) return;
+    moved = Math.max(0, (along(e) - start) * sign);
+    if (moved < 6) return;
+    dragged = true;
+    if (!panel.hasPointerCapture(e.pointerId)) panel.setPointerCapture(e.pointerId);
+    panel.style.animation = "none";
+    panel.style.transition = "none";
+    panel.style.transform = "translate" + axis + "(" + moved * sign + "px)";
+    const size = axis === "X" ? panel.offsetWidth : panel.offsetHeight;
+    if (scrim) scrim.style.opacity = String(Math.max(0, 1 - moved / size));
+  });
+  const end = () => {
+    if (start === null) return;
+    start = null;
+    const size = axis === "X" ? panel.offsetWidth : panel.offsetHeight;
+    panel.style.transition = "transform .3s cubic-bezier(.32,.72,0,1)";
+    if (moved > Math.min(120, size * 0.3)) {
+      panel.style.transform = "translate" + axis + "(" + (sign * 110) + "%)";
+      if (scrim) { scrim.style.transition = "opacity .3s"; scrim.style.opacity = "0"; }
+      setTimeout(closeLayer, 280);
+    } else {
+      panel.style.transform = "";
+      if (scrim) scrim.style.opacity = "";
+    }
+  };
+  panel.addEventListener("click", e => {
+    if (!dragged) return;
+    dragged = false;
+    e.stopPropagation();
+    e.preventDefault();
+  }, true);
+  panel.addEventListener("pointerup", end);
+  panel.addEventListener("pointercancel", end);
 }
 
 $("add").onclick = async () => {
@@ -993,11 +1056,13 @@ $("add").onclick = async () => {
 $("mode").onclick = () => {
   const body = el("div", "bottom-body");
   body.style.gap = "8px";
-  for (const [key, name, about] of MODES) {
+  for (const [key, name, about, icon] of MODES) {
     const row = el("button", "mode-row" + (state?.mode === key ? " on" : ""));
+    const badge = el("span", "mode-icon");
+    badge.innerHTML = icon;
     const words = el("div");
     words.append(el("b", "", name), el("span", "", about));
-    row.append(words, svg(ICONS.check));
+    row.append(badge, words, svg(ICONS.check));
     row.onclick = () => { closeLayer(); switchMode(key); };
     body.append(row);
   }
@@ -1059,6 +1124,7 @@ function confirmClose() {
   box.append(el("span", "handle"), svg(WAND("#5B9BFF")), el("h2", "", "Close the session?"),
     el("p", "", "Claude stops completely. Your files stay exactly as they are."), stack);
   openLayer(box);
+  swipeAway(box, "down");
 }
 
 $("open-drawer").onclick = () => {
@@ -1107,6 +1173,7 @@ $("open-drawer").onclick = () => {
   x.innerHTML = ICONS.close;
   x.onclick = closeLayer;
   openLayer(nav, x);
+  swipeAway(nav, "left");
 };
 
 function openSheet(title, ...nodes) {
