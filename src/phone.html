@@ -59,7 +59,19 @@
   .shimmer { font-size:14px; font-weight:500; color:transparent; background:linear-gradient(90deg, #7A7973 0%, #7A7973 35%, #E8E6E1 50%, #7A7973 65%, #7A7973 100%) 0 0 / 250% 100%;
              -webkit-background-clip:text; background-clip:text; animation:shimmer 2.2s linear infinite; }
   @keyframes shimmer { from { background-position:100% 0; } to { background-position:-150% 0; } }
-  .flash { animation:flash 1.2s step-end infinite; } @keyframes flash { 0% { opacity:1; } 60% { opacity:0; } }
+  .sig1, .sig2 { opacity:0; animation:sig 1.2s step-end infinite; } .sig2 { animation-delay:.3s; } @keyframes sig { 0% { opacity:1; } 60% { opacity:0; } }
+  .swap-in { display:flex; animation:swapIn .55s var(--ease) both; } @keyframes swapIn { from { opacity:0; transform:scale(.94); } }
+  .swayA { animation:swayA 3.2s step-end infinite; } @keyframes swayA { 0% { opacity:1; } 50% { opacity:0; } }
+  .swayB { animation:swayB 3.2s step-end infinite; } @keyframes swayB { 0% { opacity:0; } 50% { opacity:1; } }
+  .tipflick { animation:tipflick 4.4s step-end infinite; } @keyframes tipflick { 0% { opacity:1; } 70% { opacity:.35; } 74% { opacity:1; } 78% { opacity:.35; } 82% { opacity:1; } }
+  .fizz { opacity:0; animation:fizz 4.4s ease infinite; } @keyframes fizz { 0%, 68% { opacity:0; transform:none; } 72% { opacity:1; } 86% { opacity:0; transform:translate(1px,-2px); } 100% { opacity:0; } }
+  .raiseMid { animation:raiseMid .12s step-end both; } @keyframes raiseMid { 0% { opacity:1; } 50%, 100% { opacity:0; } }
+  .raiseUp { animation:raiseUp .12s step-end both; } @keyframes raiseUp { 0% { opacity:0; } 50%, 100% { opacity:1; } }
+  .sparkA { animation:sparkA .8s var(--ease) .1s both; transform-box:view-box; transform-origin:20.5px 6.5px; }
+  @keyframes sparkA { 0% { opacity:0; transform:scale(.3); } 30% { opacity:1; } 100% { opacity:0; transform:scale(1.3); } }
+  .sparkB { animation:sparkB .9s var(--ease) .2s both; transform-box:view-box; transform-origin:20.5px 6.5px; }
+  @keyframes sparkB { 0% { opacity:0; transform:scale(.4); } 35% { opacity:1; } 100% { opacity:0; transform:scale(1.4); } }
+  .hop { animation:hop .55s var(--ease); } @keyframes hop { 35% { transform:translateY(-7px); } 65% { transform:translateY(1px); } }
   .blink { animation:blink 4.2s step-end infinite; } @keyframes blink { 0% { opacity:1; } 40% { opacity:0; } 43% { opacity:1; } 88% { opacity:0; } 91% { opacity:1; } }
   .steam { animation:steam 1.6s step-end infinite; } @keyframes steam { 0% { transform:translateY(0); opacity:1; } 33% { transform:translateY(-1px); opacity:.8; } 66% { transform:translateY(-2px); opacity:.45; } }
 
@@ -91,7 +103,12 @@
   .option small { display:block; color:var(--dim); font-weight:400; font-size:13px; }
   .option.on { box-shadow:inset 0 0 0 1.5px var(--blue); background:rgba(91,155,255,0.10); }
   .options { display:flex; flex-direction:column; gap:6px; max-height:34vh; overflow-y:auto; }
-  .keys { display:grid; grid-template-columns:repeat(6, 1fr); gap:6px; }
+  .keys { display:grid; grid-template-columns:repeat(5, 1fr); gap:6px; }
+  .card-head > div:not(.badge) { flex:1; min-width:0; }
+  .card-close { width:36px; height:36px; margin:-6px -6px 0 0; color:var(--dim); flex:none; }
+  .options { gap:8px; max-height:44vh; }
+  .options .mode-row { padding:12px 14px 12px 12px; }
+  .options .mode-row b { font-size:15px; }
   .keys button { min-height:40px; border-radius:12px; background:rgba(255,255,255,0.07); color:var(--text); font-size:14px; }
   .long { max-height:40vh; overflow-y:auto; white-space:pre-wrap; overflow-wrap:anywhere; font-size:14px; color:var(--soft); }
   .field { width:100%; min-height:48px; resize:none; background:rgba(0,0,0,0.25); color:var(--text); border:0.5px solid rgba(255,255,255,0.1);
@@ -163,9 +180,11 @@
   .mode-row::after { content:""; position:absolute; left:24px; right:24px; top:0; height:1px; pointer-events:none;
                      background:linear-gradient(90deg, transparent, rgba(255,255,255,0.22), transparent); }
   .mode-row.on { background:linear-gradient(135deg, rgba(91,155,255,0.22), rgba(91,155,255,0.07)); border-color:rgba(91,155,255,0.40); }
-  .mode-icon { width:42px; height:42px; flex:none; border-radius:13px; display:flex; align-items:center; justify-content:center; color:var(--soft);
-               background:rgba(255,255,255,0.07); border:0.5px solid rgba(255,255,255,0.12); box-shadow:inset 0 0.5px 0 rgba(255,255,255,0.15); }
-  .mode-row.on .mode-icon { color:#A9C9FF; background:rgba(91,155,255,0.18); border-color:rgba(91,155,255,0.35); }
+  .mode-icon { position:relative; width:42px; height:42px; flex:none; border-radius:12px; display:flex; align-items:center; justify-content:center; overflow:hidden;
+               box-shadow:inset 0 1px 0 rgba(255,255,255,0.35), inset 0 -1px 0 rgba(0,0,0,0.18), 0 3px 8px -2px rgba(0,0,0,0.45); }
+  .mode-icon::before { content:""; position:absolute; inset:0 0 50% 0; background:linear-gradient(rgba(255,255,255,0.18), rgba(255,255,255,0)); }
+  .mode-icon svg { position:relative; filter:drop-shadow(0 1px 1px rgba(0,0,0,0.18)); }
+  .mode-row:not(.on) .mode-icon { filter:saturate(.8) brightness(.92); }
   .mode-row div { flex:1; min-width:0; display:flex; flex-direction:column; gap:4px; }
   .mode-row b { font-size:16px; font-weight:500; color:var(--soft); } .mode-row.on b { color:#A9C9FF; }
   .mode-row div span { font-size:13.5px; line-height:1.4; color:var(--dim); }
@@ -200,6 +219,7 @@
   .nav > * > span:first-child { color:var(--dim); }
   .nav .here { color:var(--text); font-weight:500; } .nav .here > span:first-child { color:var(--soft); }
   .nav-bottom { margin-top:auto; }
+  .spinning svg { animation:spin .7s linear infinite; } @keyframes spin { to { transform:rotate(360deg); } }
   .switch { margin-left:auto; width:38px; height:22px; border-radius:11px; background:#3A3A37; display:flex; align-items:center; padding:2px; transition:background-color .2s; flex:none; }
   .switch i { width:18px; height:18px; border-radius:9px; background:#F0EFEA; transition:transform .2s var(--ease); }
   .switch.on { background:var(--blue); } .switch.on i { transform:translateX(16px); }
@@ -244,7 +264,7 @@
   #term-keys button { min-height:42px; border-radius:12px; background:var(--raised); font:14px var(--sans); }
 
   @media (prefers-reduced-motion: reduce) {
-    .orb, .core, .shimmer, .flash, .blink, .steam, .scrim, .bottom, .dropdown, .drawer, .confirm { animation:none; }
+    .orb, .core, .shimmer, .sig1, .sig2, .swap-in, .hop, .swayA, .tipflick, .fizz, .sparkA, .sparkB, .blink, .steam, .scrim, .bottom, .dropdown, .drawer, .confirm { animation:none; }
     .shimmer { color:var(--faint); background:none; }
   }
 </style>
@@ -285,7 +305,7 @@
 <script>
 const base = location.pathname.replace(/\/$/, "");
 const $ = id => document.getElementById(id);
-let lastCount = -1, lastSeen = -1, sending = false, outbox = null, state = null;
+let lastCount = -1, lastSeen = -1, sending = false, outbox = null, state = null, offline = false;
 
 async function api(path, body) {
   const res = await fetch(base + path, body === undefined ? {} :
@@ -353,17 +373,40 @@ const ICONS = {
 const BODY = '<rect x="2" y="0" width="3" height="1"/><rect x="3" y="1" width="1" height="1"/><rect x="1" y="2" width="5" height="1"/><rect x="0" y="3" width="7" height="4"/><rect x="1" y="7" width="5" height="1"/><rect x="2" y="8" width="1" height="1"/><rect x="4" y="8" width="1" height="1"/>';
 const EYES = '<g class="blink" fill="#0E1116"><rect x="1" y="4" width="1" height="1"/><rect x="4" y="4" width="1" height="1"/></g>';
 const MASCOT = {
-  working: `<svg viewBox="0 0 7 9" width="28" height="36" shape-rendering="crispEdges"><g fill="#5B9BFF">${BODY}</g><g class="flash" fill="#A9C9FF"><rect x="2" y="0" width="3" height="1"/><rect x="3" y="1" width="1" height="1"/></g>${EYES}</svg>`,
+  working: `<svg viewBox="0 -5 7 14" width="28" height="56" shape-rendering="crispEdges" style="overflow:visible"><g fill="#5B9BFF">${BODY}</g><g class="blink" fill="#0E1116"><rect x="1" y="3" width="1" height="1"/><rect x="4" y="3" width="1" height="1"/></g><g class="sig1" fill="#A9C9FF"><rect x="2" y="-2" width="3" height="1"/><rect x="1" y="-1" width="1" height="1"/><rect x="5" y="-1" width="1" height="1"/></g><g class="sig2" fill="#A9C9FF"><rect x="1" y="-4" width="5" height="1"/><rect x="0" y="-3" width="1" height="1"/><rect x="6" y="-3" width="1" height="1"/></g></svg>`,
   waiting: `<svg viewBox="0 0 7 9" width="28" height="36" shape-rendering="crispEdges"><g fill="#5B9BFF">${BODY}</g><rect x="2" y="0" width="3" height="1" fill="#FFC95B"/>${EYES}</svg>`,
   stopped: `<svg viewBox="0 0 7 9" width="28" height="36" shape-rendering="crispEdges"><g fill="#55554F">${BODY}</g><g fill="#1A1A19"><rect x="1" y="4" width="1" height="1"/><rect x="4" y="4" width="1" height="1"/></g></svg>`,
   ready: '<svg viewBox="0 0 25 18" width="50" height="36" shape-rendering="crispEdges" style="overflow:visible"><g fill="#5B9BFF"><rect x="4" y="0" width="6" height="2"/><rect x="6" y="2" width="2" height="2"/><rect x="2" y="4" width="10" height="2"/><rect x="0" y="6" width="14" height="3"/><rect x="0" y="9" width="4" height="2"/><rect x="6" y="9" width="4" height="2"/><rect x="12" y="9" width="2" height="2"/><rect x="0" y="11" width="14" height="1"/><rect x="0" y="12" width="16" height="2"/><rect x="17" y="12" width="1" height="2"/><rect x="2" y="14" width="10" height="2"/><rect x="4" y="16" width="2" height="2"/><rect x="8" y="16" width="2" height="2"/></g><g fill="#EEF2F6"><rect x="18" y="9" width="7" height="1"/><rect x="18" y="10" width="1" height="1"/><rect x="24" y="10" width="1" height="1"/><rect x="16" y="11" width="8" height="1"/><rect x="16" y="12" width="1" height="2"/><rect x="18" y="12" width="6" height="2"/><rect x="16" y="14" width="8" height="1"/><rect x="18" y="15" width="6" height="1"/><rect x="19" y="16" width="4" height="1"/></g><rect x="19" y="10" width="5" height="1" fill="#6B3E26"/><g fill="#BAC4CF"><rect x="24" y="11" width="1" height="5"/><rect x="23" y="16" width="1" height="1"/></g><g class="blink" fill="#0E1116"><rect x="4" y="9" width="2" height="2"/><rect x="10" y="9" width="2" height="2"/></g><g class="steam" fill="#7D8793"><rect x="20" y="4" width="1" height="1"/><rect x="23" y="4" width="1" height="1"/><rect x="21" y="5" width="1" height="1"/><rect x="24" y="5" width="1" height="1"/><rect x="20" y="6" width="1" height="1"/><rect x="23" y="6" width="1" height="1"/></g></svg>',
 };
-// The mascot with its wand lowered, for closing and closed sessions.
-const WAND = color => `<svg viewBox="0 0 28 20" width="112" height="80" shape-rendering="crispEdges" style="overflow:visible"><g fill="${color}"><rect x="4" y="0" width="6" height="2"/><rect x="6" y="2" width="2" height="2"/><rect x="2" y="4" width="10" height="2"/><rect x="0" y="6" width="14" height="5"/><rect x="0" y="11" width="16" height="2"/><rect x="0" y="13" width="14" height="1"/><rect x="2" y="14" width="10" height="2"/><rect x="4" y="16" width="2" height="2"/><rect x="8" y="16" width="2" height="2"/></g><g class="blink" fill="#1A1A19"><rect x="5" y="11" width="2" height="2"/><rect x="11" y="11" width="2" height="2"/></g><g fill="#8A8983"><rect x="16" y="13" width="1" height="1"/><rect x="17" y="14" width="1" height="1"/><rect x="18" y="15" width="1" height="1"/><rect x="19" y="16" width="1" height="1"/></g><rect x="20" y="17" width="1" height="1" fill="#C9C7C1"/></svg>`;
+// The mascot with its wand: dozing grey with the wand swaying low, or waking up blue with the
+// wand raised and sparks when you start again.
+const px = (cells, fill, cls = "") => '<g' + (cls ? ' class="' + cls + '"' : '') + ' fill="' + fill + '">' + cells.map(([x, y]) => '<rect x="' + x + '" y="' + y + '" width="1" height="1"/>').join("") + '</g>';
+const WAND = waking => {
+  const body = '<g class="robo" fill="' + (waking ? "#5B9BFF" : "#6A6964") + '"><rect x="4" y="0" width="6" height="2"/><rect x="6" y="2" width="2" height="2"/><rect x="2" y="4" width="10" height="2"/><rect x="0" y="6" width="14" height="8"/><rect x="14" y="11" width="2" height="2"/><rect x="2" y="14" width="10" height="2"/><rect x="4" y="16" width="2" height="2"/><rect x="8" y="16" width="2" height="2"/></g>';
+  const parts = waking
+    ? px([[4, 7], [5, 7], [10, 7], [11, 7], [4, 8], [5, 8], [10, 8], [11, 8]], "#1A1A19")
+      + '<g class="raiseMid">' + px([[16, 11], [17, 11], [18, 11], [19, 11]], "#B07A4A") + px([[20, 11]], "#FFF3C4") + '</g>'
+      + '<g class="raiseUp">' + px([[19, 7], [18, 8], [17, 9], [16, 10]], "#B07A4A") + px([[20, 6]], "#FFF3C4") + '</g>'
+      + px([[19, 4], [21, 4], [23, 4], [22, 6], [22, 8]], "#FFD66B", "sparkA") + px([[20, 0], [22, 1], [18, 2], [24, 2], [26, 5], [25, 8]], "#FFF3C4", "sparkB")
+    : px([[5, 11], [6, 11], [11, 11], [12, 11], [5, 12], [6, 12], [11, 12], [12, 12]], "#1A1A19", "blink")
+      + '<g class="swayA">' + px([[16, 13], [17, 14], [18, 15], [19, 16]], "#5E564C") + px([[20, 17]], "#8A8983", "tipflick") + '</g>'
+      + '<g class="swayB">' + px([[16, 13], [16, 14], [17, 15], [17, 16]], "#5E564C") + px([[18, 17]], "#8A8983", "tipflick") + '</g>'
+      + px([[21, 16]], "#C9C7C1", "fizz");
+  return '<svg viewBox="0 0 28 20" width="112" height="80" shape-rendering="crispEdges" style="overflow:visible">' + body + parts + '</svg>';
+};
 
 let mascotNow = "";
+function hop() {
+  const m = $("mascot");
+  m.classList.remove("hop");
+  void m.offsetWidth;
+  m.classList.add("hop");
+}
 function setMascot(mood, label) {
-  if (mood !== mascotNow) { $("mascot").innerHTML = MASCOT[mood]; mascotNow = mood; }
+  if (mood !== mascotNow) {
+    $("mascot").innerHTML = '<span class="swap-in">' + MASCOT[mood] + '</span>';
+    mascotNow = mood;
+  }
   $("where").textContent = label;
   $("where").classList.toggle("waiting", mood === "waiting");
 }
@@ -596,8 +639,26 @@ function planCard(plan) {
   return box;
 }
 
-// Any other menu Claude Code shows (/model, /effort, rewind…). Numbered choices move the cursor
-// there and press Enter; the keys cover menus without numbers.
+// Any other menu Claude Code shows (/model, the usage-limit choice, rewind…). Numbered choices are
+// rows to tap: the cursor moves there and Enter picks it. × is Esc. Menus without numbers (a slider
+// such as /effort) keep the keys.
+const OPTION_ICONS = [
+  [/stop|cancel|no|don.t|keep/i, ["#FF8A80", "#D9473B"], '<rect x="7" y="6" width="3.6" height="12" rx="1.2" fill="#fff"/><rect x="13.4" y="6" width="3.6" height="12" rx="1.2" fill="#fff"/>'],
+  [/wait|reset|later|schedule/i, ["#FFC25C", "#F2811D"], '<circle cx="12" cy="12" r="8.5" fill="#fff"/><path d="M12 7.5V12l3 2" fill="none" stroke="DEEP" stroke-width="2" stroke-linecap="round"/>'],
+  [/credit|pay|billing|extra usage/i, ["#5FDB97", "#1F9E5C"], '<rect x="3.5" y="6" width="17" height="12" rx="2.2" fill="#fff"/><rect x="3.5" y="8.6" width="17" height="2.4" fill="DEEP" opacity=".85"/><rect x="6" y="13.6" width="5" height="1.8" rx=".9" fill="DEEP" opacity=".6"/>'],
+  [/upgrade|plan|max|pro/i, ["#AE9BFF", "#6B52E6"], '<path d="M12 3.5 20 12h-4.5v8.5h-7V12H4z" fill="#fff"/>'],
+  [/opus|sonnet|haiku|fable|model|default/i, ["#6FA8FF", "#3D6FE0"], '<path d="M12 2.8c.5 3.9 2.3 6.4 6.6 7.4.5.1.5.8 0 .9-4.3 1-6.1 3.5-6.6 7.4-.1.5-.8.5-.9 0-.5-3.9-2.3-6.4-6.6-7.4-.5-.1-.5-.8 0-.9 4.3-1 6.1-3.5 6.6-7.4.1-.5.8-.5.9 0z" fill="#fff"/><path d="M19 15.5c.2 1.4.8 2.2 2.2 2.6-1.4.4-2 1.2-2.2 2.6-.2-1.4-.8-2.2-2.2-2.6 1.4-.4 2-1.2 2.2-2.6z" fill="#fff" opacity=".6"/>'],
+  [/yes|continue|resume|proceed|allow|accept/i, ["#5FDB97", "#1F9E5C"], '<circle cx="12" cy="12" r="8.5" fill="#fff"/><path d="M8.2 12.3l2.6 2.6 5-5.1" fill="none" stroke="DEEP" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>'],
+];
+function optionBadge(o) {
+  const [, [light, deep], glyph] = OPTION_ICONS.find(([test]) => test.test(o.label)) ?? [null, ["#9AA6BF", "#55607A"],
+    '<text x="12" y="16.6" text-anchor="middle" font-size="13" font-weight="700" font-family="system-ui, sans-serif" fill="#fff">' + o.key + '</text>'];
+  const badge = el("span", "mode-icon");
+  badge.style.background = "linear-gradient(160deg, " + light + ", " + deep + ")";
+  badge.innerHTML = '<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">' + glyph.replaceAll("DEEP", deep) + '</svg>';
+  return badge;
+}
+
 function menuCard(menu) {
   const box = card("plan", menu.title || "Claude Code is asking");
   const press = async keys => {
@@ -606,27 +667,34 @@ function menuCard(menu) {
     cardsKey = null;
     setTimeout(refresh, 400);
   };
-  const keys = el("div", "keys");
-  for (const [label, k] of [["Esc", "Escape"], ["↑", "Up"], ["↓", "Down"], ["←", "Left"], ["→", "Right"], ["Enter", "Enter"]]) {
-    const b = el("button", "", label);
-    b.onclick = () => press([k]);
-    keys.append(b);
+  const close = el("button", "icon card-close");
+  close.setAttribute("aria-label", "Close (Esc)");
+  close.innerHTML = ICONS.close;
+  close.onclick = () => press(["Escape"]);
+  box.firstChild.append(close);
+  if (!menu.options.length) {
+    const keys = el("div", "keys");
+    for (const [label, k] of [["↑", "Up"], ["↓", "Down"], ["←", "Left"], ["→", "Right"], ["Enter", "Enter"]]) {
+      const b = el("button", "", label);
+      b.onclick = () => press([k]);
+      keys.append(b);
+    }
+    box.append(el("div", "long", menu.text), keys);
+    return box;
   }
-  box.append(keys);
-  if (menu.options.length) {
-    const list = el("div", "options");
-    const at = Math.max(0, menu.options.findIndex(o => o.current));
-    menu.options.forEach((o, i) => {
-      const b = el("button", "option" + (o.current ? " on" : ""), o.label);
-      if (o.about) b.append(el("small", "", o.about));
-      const steps = i - at;
-      b.onclick = () => press([...Array(Math.abs(steps)).fill(steps > 0 ? "Down" : "Up"), "Enter"]);
-      list.append(b);
-    });
-    box.append(list);
-  } else {
-    box.append(el("div", "long", menu.text));
-  }
+  const list = el("div", "options");
+  const at = Math.max(0, menu.options.findIndex(o => o.current));
+  menu.options.forEach((o, i) => {
+    const row = el("button", "mode-row" + (o.current ? " on" : ""));
+    const words = el("div");
+    words.append(el("b", "", o.label.replace(/s*✔$/, "")));
+    if (o.about) words.append(el("span", "", o.about));
+    row.append(optionBadge(o), words, svg(ICONS.check));
+    const steps = i - at;
+    row.onclick = () => press([...Array(Math.abs(steps)).fill(steps > 0 ? "Down" : "Up"), "Enter"]);
+    list.append(row);
+  });
+  box.append(list);
   return box;
 }
 
@@ -669,15 +737,21 @@ function renderEnded(s) {
   if (key === endedKey) return;
   endedKey = key;
   $("ended").classList.toggle("on", Boolean(key));
+  // Nothing to write to while the session is closed.
+  $("dock").style.display = key ? "none" : "";
   if (!key) return $("ended").replaceChildren();
   const start = el("button", "btn light", key === "closed" ? "Start again" : "Start Claude");
   start.style.padding = "0 22px";
+  const wand = svg(WAND(false));
   start.onclick = async () => {
     start.disabled = true; start.textContent = "Starting…";
+    wand.innerHTML = WAND(true);
+    navigator.vibrate?.(10);
+    await new Promise(r => setTimeout(r, 900));
     try { await api("/api/start", {}); } catch (e) { alert(e.message); }
     endedKey = "x"; refresh();
   };
-  $("ended").replaceChildren(svg(WAND("#55554F")), el("h2", "", key === "closed" ? "Session closed" : "Claude is not running"),
+  $("ended").replaceChildren(wand, el("h2", "", key === "closed" ? "Session closed" : "Claude is not running"),
     el("p", "", key === "closed" ? "Claude stopped. The conversation and your files are kept." : "It stopped on its own. The conversation is kept."), start);
 }
 
@@ -712,11 +786,16 @@ function updateAct() {
 }
 
 // Claude Code's permission modes, in the order shift+Tab goes through them.
+const G = (d, deep) => '<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">' + d.replaceAll('DEEP', deep) + '</svg>';
 const MODES = [
-  ["normal", "Ask", "Claude asks before each edit or command.", I('<path d="M5 5h14v10H9l-4 4z"/><path d="M10 9.2a2 2 0 1 1 2.6 1.9c-.4.2-.6.5-.6.9"/><path d="M12 13.5h.01"/>', 20)],
-  ["accept", "Accept edits", "Claude edits files on its own and asks before commands.", I('<path d="M4 20h4L18.5 9.5a2.12 2.12 0 0 0-3-3L5 17v3z"/><path d="M13.5 8.5l2 2"/><path d="M14 19l2 2 4-4"/>', 20)],
-  ["plan", "Plan", "Claude only thinks and proposes a plan. Nothing changes until you approve it.", I('<path d="M9 4 4 6v14l5-2 6 2 5-2V4l-5 2z"/><path d="M9 4v14M15 6v14"/>', 20)],
-  ["auto", "Auto", "Claude edits files and runs commands on its own, without asking at every step.", I('<path d="M13 3 5 13.5h6L10 21l8-10.5h-6z"/>', 20)],
+  ["normal", "Ask", "Claude asks before each edit or command.", ["#6FA8FF", "#3D6FE0"],
+    G('<path fill="#fff" d="M12 3.5c-4.97 0-9 3.36-9 7.5 0 2.2 1.14 4.17 2.95 5.54-.12 1.2-.6 2.35-1.45 3.26 2.06-.1 3.8-.86 5-1.86.8.17 1.64.26 2.5.26 4.97 0 9-3.36 9-7.5S16.97 3.5 12 3.5z"/><path fill="none" stroke="DEEP" stroke-width="1.9" stroke-linecap="round" d="M10.1 9.2a1.95 1.95 0 1 1 2.7 1.8c-.5.2-.8.62-.8 1.15v.3"/><circle fill="DEEP" cx="12" cy="14.7" r="1.05"/>', "#3D6FE0")],
+  ["accept", "Accept edits", "Claude edits files on its own and asks before commands.", ["#5FDB97", "#1F9E5C"],
+    G('<path fill="#fff" d="M7 2.75h6.9L19 7.85v11.65A1.75 1.75 0 0 1 17.25 21.25H6.75A1.75 1.75 0 0 1 5 19.5V4.5A1.75 1.75 0 0 1 6.75 2.75z"/><path fill="#fff" opacity=".55" d="M13.9 2.75v4.1c0 .55.45 1 1 1H19z"/><path fill="none" stroke="DEEP" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M8.6 14.2l2.3 2.3 4.5-4.6"/>', "#1F9E5C")],
+  ["plan", "Plan", "Claude only thinks and proposes a plan. Nothing changes until you approve it.", ["#AE9BFF", "#6B52E6"],
+    G('<rect fill="#fff" x="5" y="4.5" width="14" height="16.75" rx="2"/><rect fill="#fff" opacity=".55" x="8.75" y="2.75" width="6.5" height="3.5" rx="1.2"/><g fill="DEEP"><circle cx="8.6" cy="10.6" r="1"/><circle cx="8.6" cy="14" r="1"/><circle cx="8.6" cy="17.4" r="1"/></g><path fill="none" stroke="DEEP" stroke-width="1.8" stroke-linecap="round" d="M11 10.6h4.6M11 14h4.6M11 17.4h3"/>', "#6B52E6")],
+  ["auto", "Auto", "Claude edits files and runs commands on its own, without asking at every step.", ["#FFC25C", "#F2811D"],
+    G('<path fill="#fff" d="M13.6 2.4 4.9 13.3c-.33.41-.04 1.02.49 1.02h5.1l-1.3 6.9c-.12.62.67.97 1.06.47l8.7-10.9c.33-.41.04-1.02-.49-1.02h-5.1l1.3-6.9c.12-.62-.67-.97-1.06-.47z"/><path fill="#fff" opacity=".6" d="M19.5 2.5l.55 1.35 1.35.55-1.35.55-.55 1.35-.55-1.35-1.35-.55 1.35-.55z"/>', "#F2811D")],
 ];
 const modeName = m => MODES.find(([key]) => key === m)?.[1] ?? m;
 
@@ -725,6 +804,7 @@ async function refresh() {
     const looking = document.visibilityState === "visible" && document.hasFocus();
     const s = await api("/api/state" + (looking ? "?looking=1" : ""));
     state = s;
+    offline = false;
     const waiting = s.pending.length || s.plan || s.menu;
     const mood = !s.running ? "stopped" : waiting ? "waiting" : s.busy ? "working" : "ready";
     const word = { stopped: s.killed ? "closed" : "not running", waiting: "waiting for you", working: "working", ready: "ready" }[mood];
@@ -738,6 +818,7 @@ async function refresh() {
     $("mode").textContent = modeName(s.mode);
     updateAct();
   } catch (e) {
+    offline = true;
     setMascot("stopped", "offline");
   }
 }
@@ -755,6 +836,7 @@ async function sendMessage() {
   if ((!typed && !items.length) || sending) return;
   sending = true;
   closePopup();
+  hop();
   outbox = { text: typed || "📎", after: lastSeen };
   $("text").value = "";
   grow();
@@ -1056,9 +1138,10 @@ $("add").onclick = async () => {
 $("mode").onclick = () => {
   const body = el("div", "bottom-body");
   body.style.gap = "8px";
-  for (const [key, name, about, icon] of MODES) {
+  for (const [key, name, about, [light, deep], icon] of MODES) {
     const row = el("button", "mode-row" + (state?.mode === key ? " on" : ""));
     const badge = el("span", "mode-icon");
+    badge.style.background = "linear-gradient(160deg, " + light + ", " + deep + ")";
     badge.innerHTML = icon;
     const words = el("div");
     words.append(el("b", "", name), el("span", "", about));
@@ -1121,7 +1204,7 @@ function confirmClose() {
   cancel.onclick = closeLayer;
   const stack = el("div", "stack");
   stack.append(hold, cancel);
-  box.append(el("span", "handle"), svg(WAND("#5B9BFF")), el("h2", "", "Close the session?"),
+  box.append(el("span", "handle"), svg(WAND(false)), el("h2", "", "Close the session?"),
     el("p", "", "Claude stops completely. Your files stay exactly as they are."), stack);
   openLayer(box);
   swipeAway(box, "down");
@@ -1134,16 +1217,28 @@ $("open-drawer").onclick = () => {
   const sicon = el("div", "server-icon");
   sicon.innerHTML = ICONS.server;
   const sdot = el("i");
-  sdot.style.background = state?.running ? "#5BD08A" : "#8A8983";
   sicon.append(sdot);
   const swords = el("div", "server-text");
-  const minutes = state ? Math.floor((Date.now() - state.since) / 60000) : 0;
-  const up = minutes >= 60 ? Math.floor(minutes / 60) + "h " + (minutes % 60) + "m" : minutes + "m";
-  swords.append(el("b", "", state?.host || "server"), el("span", "", !state ? "offline" : state.running ? "connected · " + up : "no active session"));
+  const line = el("span");
+  const describe = () => {
+    const minutes = state ? Math.floor((Date.now() - state.since) / 60000) : 0;
+    const up = minutes >= 60 ? Math.floor(minutes / 60) + "h " + (minutes % 60) + "m" : minutes + "m";
+    line.textContent = !state || offline ? "offline" : state.running ? "connected · " + up : "no active session";
+    sdot.style.background = state?.running && !offline ? "#5BD08A" : "#8A8983";
+  };
+  describe();
+  swords.append(el("b", "", state?.host || "server"), line);
   const reload = el("button", "icon");
   reload.setAttribute("aria-label", "Reconnect");
   reload.innerHTML = ICONS.reload;
-  reload.onclick = async () => { await refresh(); closeLayer(); };
+  // Checks the link again and stays open, so you see the answer.
+  reload.onclick = async () => {
+    reload.classList.add("spinning");
+    line.textContent = "reconnecting…";
+    await Promise.all([refresh(), new Promise(r => setTimeout(r, 700))]);
+    reload.classList.remove("spinning");
+    describe();
+  };
   server.append(sicon, swords, reload);
 
   const here = el("div", "nav");
