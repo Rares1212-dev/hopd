@@ -1,6 +1,8 @@
 import js from '@eslint/js';
 
 export default [
+  // Third-party code, copied as published.
+  { ignores: ['src/vendor/'] },
   js.configs.recommended,
   {
     languageOptions: {

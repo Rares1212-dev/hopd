@@ -49,13 +49,9 @@
   .output { white-space:pre-wrap; overflow-x:auto; color:var(--dim); background:#141413; border-radius:12px; padding:10px 12px; font:12px/1.45 var(--mono); }
   .actions { align-self:flex-start; display:flex; align-items:center; gap:4px; min-height:32px; font-size:13px; color:var(--faint); }
   .actions svg { transform:rotate(-90deg) scale(.85); opacity:.8; }
-  .thinking { display:flex; align-items:center; gap:12px; height:36px; }
-  .thinking svg { overflow:visible; filter:drop-shadow(0 0 8px rgba(91,155,255,0.35)); }
-  .orb { transform-box:view-box; transform-origin:18px 18px; animation:orb 1.6s cubic-bezier(.6,.05,.4,.95) infinite; }
-  .o2 { animation-delay:.1s; } .o3 { animation-delay:.2s; } .o4 { animation-delay:.3s; }
-  @keyframes orb { to { transform:rotate(360deg); } }
-  .core { transform-box:fill-box; transform-origin:center; animation:core 1.6s ease-in-out infinite; }
-  @keyframes core { 0%, 100% { transform:scale(1.15); } 50% { transform:scale(.6); } }
+  .thinking { display:flex; align-items:center; gap:10px; height:32px; }
+  .orb-dot { color:var(--blue); flex:none; }
+  .badge svg { color:var(--blue); }
   .shimmer { font-size:14px; font-weight:500; color:transparent; background:linear-gradient(90deg, #7A7973 0%, #7A7973 35%, #E8E6E1 50%, #7A7973 65%, #7A7973 100%) 0 0 / 250% 100%;
              -webkit-background-clip:text; background-clip:text; animation:shimmer 2.2s linear infinite; }
   @keyframes shimmer { from { background-position:100% 0; } to { background-position:-150% 0; } }
@@ -264,7 +260,7 @@
   #term-keys button { min-height:42px; border-radius:12px; background:var(--raised); font:14px var(--sans); }
 
   @media (prefers-reduced-motion: reduce) {
-    .orb, .core, .shimmer, .sig1, .sig2, .swap-in, .hop, .swayA, .tipflick, .fizz, .sparkA, .sparkB, .blink, .steam, .scrim, .bottom, .dropdown, .drawer, .confirm { animation:none; }
+    .shimmer, .sig1, .sig2, .swap-in, .hop, .swayA, .tipflick, .fizz, .sparkA, .sparkB, .blink, .steam, .scrim, .bottom, .dropdown, .drawer, .confirm { animation:none; }
     .shimmer { color:var(--faint); background:none; }
   }
 </style>
@@ -411,14 +407,47 @@ function setMascot(mood, label) {
   $("where").classList.toggle("waiting", mood === "waiting");
 }
 
-// While Claude works: the orbiting globe and a word that changes every couple of seconds.
+// While Claude works: an orb that shows what it is doing (thinking-orbs, loaded as a module below)
+// and a word for it. Until the orb code has loaded, the words show on their own.
 const WORDS = ["Hopping", "Brewing", "Tinkering", "Beaming", "Pinging", "Wiring things", "Bouncing ideas", "Sipping coffee", "Crafting", "Almost there"];
+const LOOKING = new Set(["Read", "Grep", "Glob", "LS", "WebSearch", "WebFetch"]);
 let wordAt = Math.floor(Math.random() * WORDS.length);
-function thinking() {
+const orbs = new Set();
+function orb(svgNode, options) {
+  if (!window.hopdOrb) return;
+  const handle = window.hopdOrb(svgNode, options);
+  orbs.add(handle);
+  return handle;
+}
+function dropOrbs(keep) {
+  for (const handle of orbs) {
+    if (keep?.has(handle)) continue;
+    handle.destroy();
+    orbs.delete(handle);
+  }
+}
+
+function activity(messages) {
+  const last = messages[messages.length - 1];
+  const asked = outbox?.text ?? (last?.role === "user" ? last.text : "");
+  if (asked.startsWith("/compact")) return ["compacting", "Compacting the conversation"];
+  if (last?.role === "tool") {
+    const verb = verbOf(last);
+    if (verb === "WebSearch" || verb === "WebFetch") return ["searching", "Searching the web"];
+    if (LOOKING.has(verb)) return ["searching", "Looking through files"];
+    return ["working", null];
+  }
+  return ["reasoning", null];
+}
+
+function thinking([state, fixed]) {
   const box = el("div", "thinking");
-  box.innerHTML = '<svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true"><defs><linearGradient id="glob" x1="0" y1="0" x2="36" y2="36" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#7FB8FF"/><stop offset=".55" stop-color="#5B9BFF"/><stop offset="1" stop-color="#9C86FF"/></linearGradient><filter id="goo" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur in="SourceGraphic" stdDeviation="2.6" result="b"/><feColorMatrix in="b" values="1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 22 -9"/></filter></defs><g filter="url(#goo)" fill="url(#glob)"><circle class="core" cx="18" cy="18" r="3.6"/><g class="orb"><circle cx="29" cy="18" r="3.8"/></g><g class="orb o2"><circle cx="29" cy="18" r="3.1"/></g><g class="orb o3"><circle cx="29" cy="18" r="2.5"/></g><g class="orb o4"><circle cx="29" cy="18" r="1.9"/></g></g></svg>';
-  const word = el("span", "shimmer", WORDS[wordAt % WORDS.length] + "…");
-  word.id = "word";
+  const dot = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  dot.classList.add("orb-dot");
+  box.append(dot);
+  orb(dot, { state, size: 24, label: fixed || "Claude is working" });
+  const word = el("span", "shimmer", (fixed || WORDS[wordAt % WORDS.length]) + "…");
+  if (!fixed) word.id = "word";
   box.append(word);
   return box;
 }
@@ -497,7 +526,8 @@ function renderMessages(messages, busy, waiting) {
     else nodes.push(rich(el("p", "said"), m.text));
   }
   if (outbox) nodes.push(userBubble(outbox.text));
-  if (!waiting && (busy || outbox)) nodes.push(thinking());
+  dropOrbs(cardOrbs);
+  if (!waiting && (busy || outbox)) nodes.push(thinking(activity(messages)));
   log.replaceChildren(...nodes);
   lastCount = key;
   if (atBottom) log.scrollTop = log.scrollHeight;
@@ -643,10 +673,10 @@ function planCard(plan) {
 // rows to tap: the cursor moves there and Enter picks it. × is Esc. Menus without numbers (a slider
 // such as /effort) keep the keys.
 const OPTION_ICONS = [
-  [/stop|cancel|no|don.t|keep/i, ["#FF8A80", "#D9473B"], '<rect x="7" y="6" width="3.6" height="12" rx="1.2" fill="#fff"/><rect x="13.4" y="6" width="3.6" height="12" rx="1.2" fill="#fff"/>'],
+  [/stop|cancel|\bno\b|don.t|keep/i, ["#FF8A80", "#D9473B"], '<rect x="7" y="6" width="3.6" height="12" rx="1.2" fill="#fff"/><rect x="13.4" y="6" width="3.6" height="12" rx="1.2" fill="#fff"/>'],
   [/wait|reset|later|schedule/i, ["#FFC25C", "#F2811D"], '<circle cx="12" cy="12" r="8.5" fill="#fff"/><path d="M12 7.5V12l3 2" fill="none" stroke="DEEP" stroke-width="2" stroke-linecap="round"/>'],
   [/credit|pay|billing|extra usage/i, ["#5FDB97", "#1F9E5C"], '<rect x="3.5" y="6" width="17" height="12" rx="2.2" fill="#fff"/><rect x="3.5" y="8.6" width="17" height="2.4" fill="DEEP" opacity=".85"/><rect x="6" y="13.6" width="5" height="1.8" rx=".9" fill="DEEP" opacity=".6"/>'],
-  [/upgrade|plan|max|pro/i, ["#AE9BFF", "#6B52E6"], '<path d="M12 3.5 20 12h-4.5v8.5h-7V12H4z" fill="#fff"/>'],
+  [/upgrade|plan|max|\bpro\b/i, ["#AE9BFF", "#6B52E6"], '<path d="M12 3.5 20 12h-4.5v8.5h-7V12H4z" fill="#fff"/>'],
   [/opus|sonnet|haiku|fable|model|default/i, ["#6FA8FF", "#3D6FE0"], '<path d="M12 2.8c.5 3.9 2.3 6.4 6.6 7.4.5.1.5.8 0 .9-4.3 1-6.1 3.5-6.6 7.4-.1.5-.8.5-.9 0-.5-3.9-2.3-6.4-6.6-7.4-.5-.1-.5-.8 0-.9 4.3-1 6.1-3.5 6.6-7.4.1-.5.8-.5.9 0z" fill="#fff"/><path d="M19 15.5c.2 1.4.8 2.2 2.2 2.6-1.4.4-2 1.2-2.2 2.6-.2-1.4-.8-2.2-2.2-2.6 1.4-.4 2-1.2 2.2-2.6z" fill="#fff" opacity=".6"/>'],
   [/yes|continue|resume|proceed|allow|accept/i, ["#5FDB97", "#1F9E5C"], '<circle cx="12" cy="12" r="8.5" fill="#fff"/><path d="M8.2 12.3l2.6 2.6 5-5.1" fill="none" stroke="DEEP" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>'],
 ];
@@ -661,6 +691,13 @@ function optionBadge(o) {
 
 function menuCard(menu) {
   const box = card("plan", menu.title || "Claude Code is asking");
+  if (/limit/i.test(menu.text)) {
+    const badge = box.querySelector(".badge");
+    const dot = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    badge.replaceChildren(dot);
+    const handle = orb(dot, { state: "waiting", size: 20, label: "Waiting for the usage limit to reset" });
+    if (handle) cardOrbs.add(handle);
+  }
   const press = async keys => {
     lock(box);
     try { await api("/api/keys", { keys }); } catch (e) { alert(e.message); }
@@ -717,10 +754,13 @@ function signInCard(info) {
 
 // Cards are rebuilt only when what they show changes, so a refresh never wipes a half-made choice.
 let cardsKey = "";
+const cardOrbs = new Set();
 function renderCards(s) {
   const key = JSON.stringify([s.signIn?.url, s.plan, s.menu?.text, s.pending.map(a => a.id)]);
   if (key === cardsKey) return;
   cardsKey = key;
+  for (const handle of cardOrbs) { handle.destroy(); orbs.delete(handle); }
+  cardOrbs.clear();
   const list = [];
   if (s.signIn) list.push(signInCard(s.signIn));
   if (s.plan) list.push(planCard(s.plan));
@@ -1536,6 +1576,12 @@ setInterval(() => {
 }, 2200);
 document.addEventListener("visibilitychange", refresh);
 addEventListener("focus", refresh);
+addEventListener("orbs", () => { lastCount = -2; cardsKey = ""; refresh(); });
+</script>
+<script type="module">
+import { mountOrb } from "./orbs.js";
+window.hopdOrb = mountOrb;
+dispatchEvent(new Event("orbs"));
 </script>
 </body>
 </html>

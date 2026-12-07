@@ -28,3 +28,11 @@ test('the phone page script runs', () => {
   assert.doesNotThrow(() => new Function(...Object.keys(globals), script)(...Object.values(globals)));
   assert.ok(script.includes('function ansiToNodes'), 'the terminal colour parser is there');
 });
+
+test('the page and its vendored code hold no stray control characters', () => {
+  for (const file of ['../src/phone.html', '../src/vendor/orbs.js']) {
+    const text = fs.readFileSync(new URL(file, import.meta.url), 'utf8');
+    const stray = [...text].filter(c => c.charCodeAt(0) < 32 && !'\t\n\r'.includes(c));
+    assert.equal(stray.length, 0, file);
+  }
+});

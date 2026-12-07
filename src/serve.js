@@ -18,6 +18,7 @@ const PAGE = fileURLToPath(new URL('./phone.html', import.meta.url));
 const WORKER = fileURLToPath(new URL('./sw.js', import.meta.url));
 const ICON = fileURLToPath(new URL('./icon.png', import.meta.url));
 const BADGE = fileURLToPath(new URL('./badge.png', import.meta.url));
+const ORBS = fileURLToPath(new URL('./vendor/orbs.js', import.meta.url));
 
 // Claude Code loads this with --settings, so every tool call goes through the approval hook.
 function writeSettings(home) {
@@ -66,6 +67,7 @@ export async function serve({ project, id, port = 8787, home = path.join(os.home
       '/sw.js': { type: 'text/javascript; charset=utf-8', body: fs.readFileSync(WORKER, 'utf8') },
       '/icon.png': { type: 'image/png', body: fs.readFileSync(ICON) },
       '/badge.png': { type: 'image/png', body: fs.readFileSync(BADGE) },
+      '/orbs.js': { type: 'text/javascript; charset=utf-8', body: fs.readFileSync(ORBS) },
     },
     push,
     transcript,
