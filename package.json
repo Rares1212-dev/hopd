@@ -1,5 +1,5 @@
 {
-  "name": "hopd",
+  "name": "hopd-cli",
   "version": "0.1.0",
   "description": "Move a live Claude Code session to your own server and drive it from your phone.",
   "keywords": [

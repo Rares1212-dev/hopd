@@ -11,8 +11,11 @@ hopd moves a live Claude Code session to a server you own, with everything it ne
 ## How it works
 
 ```
-npx hopd move --to you@your-server:/home/you/my-app
+npm i -g hopd-cli
+hopd move you@your-server
 ```
+
+Next time, from the same folder, it's just `hopd move`: the server is remembered. Add `:/some/path` to choose the folder there; by default it's one named like the project, in your home on the server. `--key` picks the ssh key.
 
 - Picks the most recent Claude Code session of the current folder.
 - Sends the project, the conversation and its memory. Only files that changed since the last move travel.
@@ -80,13 +83,11 @@ It says nothing unless the session of the folder you open is on the server.
 
 ## Install
 
-Nothing to install on the laptop beyond Node.js:
-
 ```
-npx hopd --help
+npm i -g hopd-cli
 ```
 
-Or keep it around with `npm install -g hopd`. hopd copies itself to the server on each move; there it needs only Node.js, Claude Code, `tmux` and `cloudflared`.
+The command it installs is `hopd`. To try it without installing: `npx hopd-cli move you@your-server`. hopd copies itself to the server on each move; there it needs only Node.js, Claude Code, `tmux` and `cloudflared`.
 
 ## Settings
 

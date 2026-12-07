@@ -13,9 +13,11 @@ import { activityLog, describe } from '../src/activity.js';
 import { awayNotice } from '../src/notice.js';
 import { qrText } from '../src/qr.js';
 import { published } from '../src/preview.js';
+import { isSessionId, parseTarget, serverDir, targetStore } from '../src/targets.js';
 
 const USAGE = `usage:
-  hopd move [session] --to user@host:/path [--key file] [--port 8787] [--no-start] [--dry-run] [--force]
+  hopd move [user@host[:path]] [session] [--key file] [--port 8787] [--no-start] [--dry-run] [--force]
+                                             the server is remembered: next time, just "hopd move"
   hopd back [session] [--dry-run] [--force] [--keep-env]
   hopd undo [--force]
   hopd status
@@ -28,6 +30,7 @@ on the server:
 
 const configDir = path.resolve(process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'));
 const backups = path.join(os.homedir(), '.hopd', 'backups');
+const targets = targetStore(path.join(os.homedir(), '.hopd', 'targets.json'));
 const awayDir = path.join(configDir, 'hopd-away');
 
 const awaySessions = () => (fs.existsSync(awayDir) ? fs.readdirSync(awayDir) : [])
@@ -87,14 +90,14 @@ function printPlan({ send, remove }, there) {
 }
 
 async function main(argv) {
-  const { values: opts, positionals: [command, session] } = parseArgs({
+  const { values: opts, positionals: [command, session, second] } = parseArgs({
     args: argv,
     allowPositionals: true,
     options: {
       to: { type: 'string' },
       key: { type: 'string' },
       project: { type: 'string' },
-      port: { type: 'string', default: '8787' },
+      port: { type: 'string' },
       name: { type: 'string' },
       force: { type: 'boolean', default: false },
       'dry-run': { type: 'boolean', default: false },
@@ -113,23 +116,33 @@ async function main(argv) {
   if (opts.help || !command) return console.log(USAGE);
 
   if (command === 'move') {
-    const target = /^([^:]+):(\/.*)$/.exec(opts.to || '');
-    if (!target) throw new HopdError('--to must look like user@host:/absolute/path');
-    const [, host, dir] = target;
     const project = process.cwd();
-    const id = session || latestSession(project);
-    const transport = sshTransport(host, opts.key);
+    // "hopd move you@server [session]", or a session id alone; the server is remembered for next time.
+    const [named, asked] = session && isSessionId(session) ? [opts.to ?? second, session] : [opts.to ?? session, second];
+    const saved = targets.get(project);
+    if (!named && !saved) throw new HopdError('the first time, name the server: hopd move you@your-server (or you@your-server:/path/there)');
+    const target = named ? parseTarget(named) : { host: saved.host, path: saved.dir };
+    if (!target) throw new HopdError(`"${named}" is not a server; it looks like you@your-server or you@your-server:/path`);
+    const id = asked ?? latestSession(project);
+    const host = target.host;
+    const same = saved?.host === host;
+    const key = opts.key ?? (same ? saved.key : null);
+    const transport = sshTransport(host, key);
+    const home = target.path?.startsWith('/') ? '' : transport.run(['home']).trim();
+    const dir = serverDir(target, home, project);
+    const port = Number(opts.port ?? (same ? saved.port : null) ?? 8787);
     // One session runs on a server at a time; starting this one would stop the other.
     const other = opts['no-start'] ? null : runningSession(transport);
     if (other && other.id !== id && !opts.force) {
       throw new HopdError(`the server is running another session (${other.id} in ${other.dir}); bring it home first with "hopd back ${other.id}", or move with --force to stop it (its files stay on the server)`);
     }
-    const r = move({ project, id, host, dir, key: opts.key ?? null, transport, configDir, force: opts.force, dryRun });
+    const r = move({ project, id, host, dir, key, transport, configDir, force: opts.force, dryRun });
     if (dryRun) return printPlan(r, 'on the server');
+    targets.set(project, { host, dir, key, port });
     console.log(`moved ${id} to ${host}:${dir}: sent ${r.send.length} files (${size(r.bytes)}), deleted ${r.remove.length} there`);
     if (opts['no-start']) return;
     console.log('\nClaude is running on the server.');
-    return printLink(launch(transport, { id, dir, port: Number(opts.port), force: opts.force }));
+    return printLink(launch(transport, { id, dir, port, force: opts.force }));
   }
 
   const awaySession = () => {
@@ -146,7 +159,8 @@ async function main(argv) {
     if (opts.list || opts.revoke) {
       return process.stdout.write(transport.run(['phones', ...(opts.revoke ? ['--revoke', opts.revoke] : ['--list'])]));
     }
-    return printLink(pairingLink(transport.run(['link', opts.port]), opts.port));
+    const port = String(opts.port ?? targets.get(rec.project)?.port ?? 8787);
+    return printLink(pairingLink(transport.run(['link', port]), port));
   }
 
   if (command === 'log') {
@@ -193,7 +207,7 @@ async function main(argv) {
 
   if (command === 'serve') {
     if (!session || !opts.project) throw new HopdError('serve needs a session id and --project');
-    const port = Number(opts.port);
+    const port = Number(opts.port ?? 8787);
     await serve({ project: path.resolve(opts.project), id: session, port, name: opts.name });
     return console.log(`hopd is serving ${session} on 127.0.0.1:${port}`);
   }

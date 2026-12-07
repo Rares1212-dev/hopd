@@ -18,6 +18,9 @@ manifest() {
     | xargs -0 -r "${hasher[@]}" 2>/dev/null | sed 's|  \./|  |') || true
 }
 
+# home: where server paths that aren't absolute start.
+home() { printf '%s\n' "$HOME"; }
+
 # survey <slug> <id> <dir>...: home, the conversation's step ids, then a manifest per dir.
 survey() {
   local conv
@@ -251,6 +254,6 @@ activity() {
 command=$1
 shift
 case $command in
-  survey | apply | pack | wipe_env | cleanup | install_app | running | start_services | stop_services | link | phones | activity) "$command" "$@" ;;
+  home | survey | apply | pack | wipe_env | cleanup | install_app | running | start_services | stop_services | link | phones | activity) "$command" "$@" ;;
   *) echo "unknown command: $command" >&2; exit 2 ;;
 esac
