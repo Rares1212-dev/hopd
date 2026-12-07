@@ -82,8 +82,11 @@ apply() {
 pack() {
   local work="${2%.tar}" conv tree dir
   conv=$(conv_dir "$3")
-  # Stop Claude and the phone link so the conversation stops changing.
-  stop_services
+  # Stop Claude and the phone link so the conversation stops changing, unless what runs is
+  # another session: that one keeps going.
+  local current
+  current=$(running | cut -f1)
+  if [ -z "$current" ] || [ "$current" = "$4" ]; then stop_services; fi
   test -f "$conv/$4.jsonl"
   rm -rf "$work"
   mkdir -p "$work/conversation"
@@ -151,11 +154,25 @@ unit() {
   printf '[Unit]\nDescription=%s\n\n[Service]\nExecStart=%s\nRestart=always\nRestartSec=5\n\n[Install]\nWantedBy=default.target\n' "$1" "$2"
 }
 
-# start_services <id> <dir> <port>: Claude with the phone link, plus a tunnel when cloudflared is installed.
+# running: "<id><TAB><dir>" of the session hopd runs here, or nothing. One session runs at a time.
+running() {
+  [ -f "$HOME/.hopd/session" ] || return 0
+  if systemctl --user is-active --quiet "$prefix-serve.service" 2>/dev/null || tmux has-session -t "$prefix-serve" 2>/dev/null; then
+    cat "$HOME/.hopd/session"
+  fi
+}
+
+# start_services <id> <dir> <port> [force]: Claude with the phone link, plus a tunnel when cloudflared
+# is installed. Another session running here is stopped only with force.
 start_services() {
-  local id=$1 dir=$2 port=$3 node cloudflared units="$HOME/.config/systemd/user" names=("$prefix-serve")
+  local id=$1 dir=$2 port=$3 force=${4:-} node cloudflared units="$HOME/.config/systemd/user" names=("$prefix-serve") current
   node=$(find_bin node) || { echo "node is not installed on the server" >&2; exit 3; }
   find_bin claude >/dev/null || { echo "Claude Code is not installed on the server" >&2; exit 3; }
+  current=$(running)
+  if [ -n "$current" ] && [ "${current%%$'\t'*}" != "$id" ] && [ "$force" != force ]; then
+    printf 'another session runs on the server: %s\n' "$current" >&2
+    exit 6
+  fi
   stop_services
   # Our own services are down now, so anything still answering on the port is another program;
   # starting anyway would hand the phone a link to it.
@@ -171,6 +188,7 @@ start_services() {
   # PATH because systemd and an already running tmux server would hand them their own.
   printf '#!/usr/bin/env bash\nexport HOME=%q PATH=%q\nexec %q %q serve %q --project %q --port %q --name %q\n' \
     "$HOME" "$PATH" "$node" "$HOME/.hopd/app/bin/hopd.js" "$id" "$dir" "$port" "$prefix-claude" > "$HOME/.hopd/run-serve"
+  printf '%s\t%s\n' "$id" "$dir" > "$HOME/.hopd/session"
   if cloudflared=$(find_bin cloudflared); then
     printf '#!/usr/bin/env bash\nexec %q tunnel --no-autoupdate --url %q --logfile %q\n' \
       "$cloudflared" "http://127.0.0.1:$port" "$HOME/.hopd/tunnel.log" > "$HOME/.hopd/run-tunnel"
@@ -233,6 +251,6 @@ activity() {
 command=$1
 shift
 case $command in
-  survey | apply | pack | wipe_env | cleanup | install_app | start_services | stop_services | link | phones | activity) "$command" "$@" ;;
+  survey | apply | pack | wipe_env | cleanup | install_app | running | start_services | stop_services | link | phones | activity) "$command" "$@" ;;
   *) echo "unknown command: $command" >&2; exit 2 ;;
 esac

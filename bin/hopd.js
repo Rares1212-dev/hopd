@@ -7,7 +7,7 @@ import { move, back, undo, HopdError } from '../src/session.js';
 import { sshTransport, CommandError } from '../src/transport.js';
 import { slugOf } from '../src/paths.js';
 import { serve } from '../src/serve.js';
-import { launch, pairingLink } from '../src/launch.js';
+import { launch, pairingLink, runningSession } from '../src/launch.js';
 import { devices } from '../src/devices.js';
 import { activityLog, describe } from '../src/activity.js';
 import { awayNotice } from '../src/notice.js';
@@ -119,12 +119,17 @@ async function main(argv) {
     const project = process.cwd();
     const id = session || latestSession(project);
     const transport = sshTransport(host, opts.key);
+    // One session runs on a server at a time; starting this one would stop the other.
+    const other = opts['no-start'] ? null : runningSession(transport);
+    if (other && other.id !== id && !opts.force) {
+      throw new HopdError(`the server is running another session (${other.id} in ${other.dir}); bring it home first with "hopd back ${other.id}", or move with --force to stop it (its files stay on the server)`);
+    }
     const r = move({ project, id, host, dir, key: opts.key ?? null, transport, configDir, force: opts.force, dryRun });
     if (dryRun) return printPlan(r, 'on the server');
     console.log(`moved ${id} to ${host}:${dir}: sent ${r.send.length} files (${size(r.bytes)}), deleted ${r.remove.length} there`);
     if (opts['no-start']) return;
     console.log('\nClaude is running on the server.');
-    return printLink(launch(transport, { id, dir, port: Number(opts.port) }));
+    return printLink(launch(transport, { id, dir, port: Number(opts.port), force: opts.force }));
   }
 
   const awaySession = () => {

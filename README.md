@@ -28,17 +28,16 @@ When Claude asks a multiple-choice question, the phone shows the options as butt
 
 What else the phone does, the way you would on the laptop:
 
-- **`/`** lists the slash commands, your own and your skills included. Menus such as `/model`, `/effort` and rewind open as cards with buttons.
+- **`/`** lists the slash commands, your own and your skills included. Menus such as `/model`, `/effort` and rewind open as cards to tap.
 - **`@`** finds a file in the project to mention.
-- **＋** sends photos; Claude sees them.
-- **Changes** shows what Claude changed since the last commit, file by file.
-- **Preview** opens a web app Claude started on the server (a dev server on port 5173, say) on your phone, through its own private link.
-- **Esc** interrupts, like on the laptop. **Mode** switches between asking, accepting edits and plan mode.
-- **Notify me** sends a notification when Claude finishes or needs an answer, but not while the page is on your screen.
+- **＋** sends photos and files (PDFs, notes, code), mentions a project file, and opens **Preview**: a web app Claude started on the server (a dev server on port 5173, say), on your phone, through its own private link.
+- The **mode** pill switches between asking, accepting edits, plan and auto.
+- The send button turns into **stop** while Claude works, like Esc on the laptop.
+- The mascot at the top tells you how Claude is doing at a glance: working, waiting for you, done (with a coffee) or closed. Next to the message being worked on, an orb shows what it is doing: thinking, running a tool, searching, compacting, or waiting for a usage limit.
+- Tool calls fold into one line ("3 actions · Read, Edit"); tap it for what they touched.
+- **Notifications**, in the ☰ menu, tell you when Claude finishes or needs an answer, but not while the page is on your screen.
 
-For anything without its own button, **Terminal** shows the real Claude Code screen with the keys you would press on a laptop (arrows, Enter, Esc, Tab, shift+Tab) and a box to type into it.
-
-**STOP** cancels whatever Claude is doing and keeps it stopped until you start it again.
+**⋯** holds **Changes** (what Claude changed since the last commit, file by file), the **Terminal** (the real Claude Code screen with the keys you would press on a laptop and a box to type into it) and **Close session**, which stops Claude until you start it again and takes a long press.
 
 The link works once: the first phone that opens it is paired and keeps its own key, and the link is spent. It also expires after 15 minutes. `hopd phone` gives a new link for another phone, `hopd phone --list` shows the paired ones and `hopd phone --revoke <id|all>` locks one out. Each move starts with no phones paired.
 
@@ -131,3 +130,8 @@ What it can't protect: anyone who controls your server can read the project and 
 - The server must be Linux.
 - Apps that only exist on your laptop (a local database, a desktop program, an MCP server tied to a Windows app) don't come along.
 - Two-way sync is not the goal: the session lives in one place at a time.
+- One session runs on a server at a time. Moving another one there asks you to bring the first home with `hopd back`, or to pass `--force`, which stops it (its files and conversation stay on the server).
+
+## Credits
+
+The working orbs are [thinking-orbs](https://github.com/yogesharc/thinking-orbs) by Yogesh, MIT, copied into `src/vendor`.

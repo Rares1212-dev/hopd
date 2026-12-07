@@ -8,7 +8,7 @@ import { create } from './archive.js';
 
 const APP = fileURLToPath(new URL('..', import.meta.url));
 
-export function launch(transport, { id, dir, port = 8787 }) {
+export function launch(transport, { id, dir, port = 8787, force = false }) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'hopd-app-'));
   const remote = `/tmp/hopd-${randomUUID()}.tgz`;
   try {
@@ -20,8 +20,14 @@ export function launch(transport, { id, dir, port = 8787 }) {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
   transport.run(['install_app', remote]);
-  const how = transport.run(['start_services', id, dir, String(port)]).trim();
+  const how = transport.run(['start_services', id, dir, String(port), ...(force ? ['force'] : [])]).trim();
   return { how, ...pairingLink(transport.run(['link', String(port)]), port) };
+}
+
+// The session hopd runs on the server, if any: { id, dir } or null.
+export function runningSession(transport) {
+  const [id, dir] = transport.run(['running']).trim().split('\t');
+  return id ? { id, dir } : null;
 }
 
 // The output of remote.sh `link`: a one-time code, then the tunnel address if there is one.
