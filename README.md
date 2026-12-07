@@ -11,7 +11,7 @@ hopd moves a live Claude Code session to a server you own, with everything it ne
 ## How it works
 
 ```
-npm i -g hopd-cli
+npm i -g @hopd/cli
 hopd move you@your-server
 ```
 
@@ -84,10 +84,10 @@ It says nothing unless the session of the folder you open is on the server.
 ## Install
 
 ```
-npm i -g hopd-cli
+npm i -g @hopd/cli
 ```
 
-The command it installs is `hopd`. To try it without installing: `npx hopd-cli move you@your-server`. hopd copies itself to the server on each move; there it needs only Node.js, Claude Code, `tmux` and `cloudflared`.
+The command it installs is `hopd`. To try it without installing: `npx @hopd/cli move you@your-server`. hopd copies itself to the server on each move; there it needs only Node.js, Claude Code, `tmux` and `cloudflared`.
 
 ## Settings
 

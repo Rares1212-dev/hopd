@@ -9,5 +9,5 @@ First release.
 - Slash commands with menus as cards (`/model`, `/effort`, rewind), `@` file mentions, photos and files (PDFs, text), uncommitted changes, previews of web apps Claude starts, and notifications that stay quiet while you are looking.
 - "Yes, and always allow" for narrow rules, forgotten on the next move.
 - One session runs on a server at a time; `--force` takes over.
-- Published on npm as `hopd-cli`; the command is `hopd`.
+- Published on npm as `@hopd/cli`; the command is `hopd`.
 - `hopd phone` to pair or revoke phones, `hopd log` for what happened while you were away.
