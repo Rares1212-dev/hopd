@@ -4,6 +4,8 @@ Close your laptop and Claude Code stops. Your session, its memory and your proje
 
 hopd moves a live Claude Code session to a server you own, with everything it needs to keep going, and brings it back when you return. Same conversation, same files, same memory.
 
+![The phone page: Claude done, Claude working, asking before a command, and the + sheet](docs/phone.png)
+
 > **Status:** early (0.1). Moving sessions there and back, and driving them from your phone, work and are tested. Expect rough edges.
 
 ## How it works
