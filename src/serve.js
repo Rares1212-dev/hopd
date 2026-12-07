@@ -59,6 +59,7 @@ export async function serve({ project, id, port = 8787, home = path.join(os.home
     activity: activityLog(home),
     claude,
     approvals: pending,
+    name: path.basename(project),
     page: fs.readFileSync(PAGE, 'utf8'),
     files: {
       '/sw.js': { type: 'text/javascript; charset=utf-8', body: fs.readFileSync(WORKER, 'utf8') },

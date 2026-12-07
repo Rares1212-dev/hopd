@@ -20,7 +20,7 @@ const PAGE_HEADERS = {
 
 // Browsers fetch these without the cookie.
 const MANIFEST = JSON.stringify({
-  name: 'Hopd', short_name: 'Hopd', start_url: '/', display: 'standalone', background_color: '#0d1117', theme_color: '#0d1117',
+  name: 'Hopd', short_name: 'Hopd', start_url: '/', display: 'standalone', background_color: '#1A1A19', theme_color: '#1A1A19',
   icons: [{ src: 'icon.png', sizes: '192x192', type: 'image/png' }],
 });
 
@@ -63,10 +63,10 @@ async function readJson(req) {
 /**
  * claude: the session from claude.js. transcript: () => the transcript text or null.
  * approvals: { pending(), decide(id, decision) }. devices: from devices.js. activity: from activity.js.
- * page: the phone page's HTML. files: { path: { type, body } } served without pairing (service worker,
+ * name: the project's folder name, shown on the phone. page: the phone page's HTML. files: { path: { type, body } } served without pairing (service worker,
  * icons). push: from push.js, for notifications. presence: { seen() }, told when the page is on screen. workspace: from workspace.js. previews: from preview.js.
  */
-export function createBridge({ devices, activity, claude, transcript, approvals, page, files = {}, push = null, workspace = null, previews = null, presence = { seen() {} } }) {
+export function createBridge({ devices, activity, claude, transcript, approvals, page, name = '', files = {}, push = null, workspace = null, previews = null, presence = { seen() {} } }) {
   const need = (thing, what) => {
     if (!thing) throw new BadRequest(`${what} is not available here`);
     return thing;
@@ -76,6 +76,7 @@ export function createBridge({ devices, activity, claude, transcript, approvals,
     const text = transcript();
     const plan = planPrompt(screen);
     return {
+      project: name,
       plan: plan && { ...plan, text: (text && lastPlan(text)) ?? '' },
       menu: plan ? null : menuPrompt(screen),
       running: claude.running(),

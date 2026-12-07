@@ -2,163 +2,186 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0d1117">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" content="#1A1A19">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon.png">
 <title>Hopd</title>
 <style>
-  :root { --bg:#0d1117; --panel:#161b22; --line:#262c36; --text:#e6edf3; --dim:#8b949e;
-          --blue:#2f81f7; --green:#2ea043; --red:#da3633; --amber:#d29922; }
+  :root { --bg:#1A1A19; --raised:#242423; --bubble:#333330; --line:#353532; --text:#F0EFEA; --soft:#E8E6E1;
+          --dim:#A3A29C; --faint:#77766F; --blue:#5B9BFF; --wait:#FFC95B; --red:#FF6B5B; --plus:#5BD08A; --minus:#FF8A7A;
+          --sans:Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+          --mono:"JetBrains Mono", ui-monospace, Menlo, "Roboto Mono", monospace; }
   * { box-sizing:border-box; }
-  html, body { margin:0; height:100%; background:var(--bg); color:var(--text);
-               font:16px/1.45 -apple-system, system-ui, "Segoe UI", Roboto, sans-serif; }
-  body { display:flex; flex-direction:column; overflow-x:hidden; }
-  header { display:flex; align-items:center; gap:10px; padding:12px 14px; border-bottom:1px solid var(--line);
-           padding-top:max(12px, env(safe-area-inset-top)); }
-  header h1 { font-size:17px; margin:0; flex:1; min-width:0; }
-  .dot { width:9px; height:9px; border-radius:50%; background:var(--dim); display:inline-block; margin-right:6px; }
-  .dot.idle { background:var(--green); } .dot.busy { background:var(--amber); animation:pulse 1s infinite; }
-  @keyframes pulse { 50% { opacity:.3; } }
-  #status { font-size:13px; color:var(--dim); }
-  /* Buttons that feel pressed: they sink and light up under the finger, with no tap delay or grey flash. */
-  button { font:inherit; border:0; border-radius:12px; cursor:pointer; touch-action:manipulation;
-           -webkit-tap-highlight-color:transparent; -webkit-user-select:none; user-select:none;
-           box-shadow:inset 0 1px 0 rgba(255,255,255,.09), 0 1px 2px rgba(0,0,0,.45);
-           transition:transform .09s ease, filter .09s ease, box-shadow .09s ease; }
-  button:active:not(:disabled), button.pressed { transform:scale(.95); filter:brightness(1.3);
-           box-shadow:inset 0 2px 4px rgba(0,0,0,.45); }
-  button:disabled { opacity:.55; }
-  #stop { background:var(--red); color:#fff; font-weight:700; padding:7px 12px; font-size:14px; }
-  #term-btn { background:var(--panel); color:var(--dim); padding:7px 10px; font-size:14px; }
-  main { flex:1; overflow-y:auto; overflow-x:hidden; padding:14px; }
-  .msg { max-width:86%; margin:8px 0; padding:10px 13px; border-radius:16px; white-space:pre-wrap; overflow-wrap:anywhere; }
-  .user { background:var(--blue); margin-left:auto; border-bottom-right-radius:4px; }
-  .assistant { background:var(--panel); border-bottom-left-radius:4px; }
-  .note { color:var(--dim); font-size:13px; text-align:center; margin:6px 0; }
-  .output { white-space:pre-wrap; overflow-x:auto; color:var(--dim); background:#0b0f14; border-radius:10px; padding:8px 10px;
-            font:12px/1.35 ui-monospace, Menlo, monospace; margin:6px 0; }
-  .msg img { display:block; max-width:100%; max-height:260px; border-radius:10px; margin-top:6px; }
-  .tool { overflow-wrap:anywhere; color:var(--dim); font:12px/1.4 ui-monospace, Menlo, monospace; margin:4px 0 4px 6px; }
-  .typing { display:inline-flex; gap:5px; padding:14px 16px; }
-  .typing i { width:7px; height:7px; border-radius:50%; background:var(--dim); animation:bounce 1.2s infinite; }
-  .typing i:nth-child(2) { animation-delay:.15s; } .typing i:nth-child(3) { animation-delay:.3s; }
-  @keyframes bounce { 0%,60%,100% { transform:translateY(0); opacity:.4; } 30% { transform:translateY(-5px); opacity:1; } }
-  #asks { padding:0 12px; }
-  .ask { background:var(--panel); border:1px solid var(--amber); border-radius:14px; padding:12px; margin:10px 0; }
-  .ask b { color:var(--amber); }
-  .ask pre { background:#0b0f14; padding:8px; border-radius:8px; overflow-x:auto; font-size:13px; margin:8px 0; white-space:pre-wrap; }
-  .row { display:flex; gap:10px; }
-  .row button { flex:1; padding:14px; font-size:18px; font-weight:700; color:#fff; }
-  .yes { background:var(--green); } .no { background:#30363d; }
-  #tools { display:flex; gap:8px; padding:8px 12px 0; overflow-x:auto; }
-  #tools button { flex:none; }
-  #tools button { background:var(--panel); color:var(--dim); padding:7px 12px; font-size:14px; }
-  #mode.on { color:var(--amber); }
-  #esc { color:var(--text); }
-  #trusted { display:none; }
-  #bell.on { color:var(--green); }
-  #plan, #menu { padding:0 12px; }
-  .keys { display:grid; grid-template-columns:repeat(6, 1fr); gap:6px; margin:10px 0; }
-  .menu-options { max-height:34vh; overflow-y:auto; }
-  .keys button { background:#30363d; color:#fff; padding:11px 0; }
-  .choice small { display:block; font-weight:400; color:#c9d1d9; font-size:13px; }
-  .choice.current { outline:2px solid var(--blue); }
-  .plan-text { max-height:45vh; overflow-y:auto; white-space:pre-wrap; overflow-wrap:anywhere; background:#0b0f14;
-               padding:10px 12px; border-radius:8px; font-size:14px; margin:8px 0; }
-  .choice { display:block; width:100%; margin:6px 0; padding:13px; color:#fff; font-weight:700; text-align:left; }
-  #popup { display:none; max-height:38vh; overflow-y:auto; margin:0 12px; background:var(--panel);
-            border:1px solid var(--line); border-radius:12px; }
-  #popup.open { display:block; }
-  #popup button { display:block; width:100%; text-align:left; background:none; color:var(--text); padding:10px 12px;
-                  border-bottom:1px solid var(--line); border-radius:0; overflow-wrap:anywhere; }
-  #popup small { display:block; color:var(--dim); font-size:13px; }
-  #attached { display:none; gap:8px; padding:8px 12px 0; overflow-x:auto; }
-  #attached.on { display:flex; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--text); font:15px/1.55 var(--sans); }
+  body { position:relative; overflow:hidden; }
+  button { font:inherit; color:inherit; border:0; background:none; cursor:pointer; touch-action:manipulation;
+           -webkit-tap-highlight-color:transparent; -webkit-user-select:none; user-select:none; transition:transform .09s ease, filter .09s ease; }
+  button:active:not(:disabled), button.pressed { transform:scale(.96); filter:brightness(1.25); }
+  button:disabled { opacity:.45; }
+  code { font:13px var(--mono); background:#232A36; color:#A9C9FF; padding:1px 6px; border-radius:6px; overflow-wrap:anywhere; }
+
+  .glass { position:relative; background:rgba(38,38,36,0.55); -webkit-backdrop-filter:blur(28px) saturate(170%); backdrop-filter:blur(28px) saturate(170%);
+           border:0.5px solid rgba(255,255,255,0.11); box-shadow:inset 0 0.5px 0 rgba(255,255,255,0.16), 0 12px 30px rgba(0,0,0,0.25); }
+  .glass::after { content:""; position:absolute; left:28px; right:28px; top:0; height:1px; pointer-events:none;
+                  background:linear-gradient(90deg, transparent, rgba(255,255,255,0.24), transparent); }
+
+  header { position:absolute; top:0; left:0; right:0; z-index:3; display:grid; grid-template-columns:44px minmax(0,1fr) 44px; align-items:start;
+           padding:max(10px, env(safe-area-inset-top)) 8px 10px; background:linear-gradient(var(--bg) 70%, rgba(26,26,25,0)); }
+  .icon { width:44px; height:44px; border-radius:12px; display:flex; align-items:center; justify-content:center; color:#C9C7C1; }
+  #who { display:flex; flex-direction:column; align-items:center; gap:6px; min-width:0; }
+  #mascot { height:36px; display:flex; align-items:flex-end; }
+  #mascot svg { display:block; }
+  #where { font-size:13px; font-weight:500; color:#C9C7C1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100%; }
+  #where.waiting { color:var(--wait); }
+
+  main { position:absolute; inset:0; overflow-y:auto; overflow-x:hidden; padding:96px 20px 160px; display:flex; flex-direction:column; gap:18px; }
+  main::before { content:""; flex:1; }
+  .user { align-self:flex-end; max-width:85%; background:var(--bubble); border-radius:18px; padding:10px 14px; color:var(--text); white-space:pre-wrap; overflow-wrap:anywhere; }
+  .user img { display:block; max-width:100%; max-height:260px; border-radius:12px; margin-top:8px; }
+  .said { color:var(--soft); white-space:pre-wrap; overflow-wrap:anywhere; }
+  .note { color:var(--faint); font-size:13px; text-align:center; }
+  .output { white-space:pre-wrap; overflow-x:auto; color:var(--dim); background:#141413; border-radius:12px; padding:10px 12px; font:12px/1.45 var(--mono); }
+  details.actions { border-left:2px solid var(--line); padding-left:12px; font:13px/1.4 var(--mono); color:var(--dim); }
+  details.actions summary { list-style:none; display:flex; align-items:center; gap:8px; min-height:32px; cursor:pointer; }
+  details.actions summary::-webkit-details-marker { display:none; }
+  details.actions summary svg { transition:transform .15s; transform:rotate(-90deg); flex:none; }
+  details.actions[open] summary svg { transform:none; }
+  .act { display:grid; grid-template-columns:52px minmax(0,1fr); gap:10px; padding:6px 0; }
+  .act b { font-weight:400; color:var(--faint); }
+  .act span { color:var(--soft); overflow-wrap:anywhere; }
+  .thinking { display:flex; align-items:center; gap:12px; height:36px; }
+  .thinking svg { overflow:visible; }
+  .orb { transform-box:view-box; transform-origin:18px 18px; animation:orb 1.6s cubic-bezier(.6,.05,.4,.95) infinite; }
+  .o2 { animation-delay:.1s; } .o3 { animation-delay:.2s; } .o4 { animation-delay:.3s; }
+  @keyframes orb { to { transform:rotate(360deg); } }
+  .core { transform-box:fill-box; transform-origin:center; animation:core 1.6s ease-in-out infinite; }
+  @keyframes core { 0%, 100% { transform:scale(1.15); } 50% { transform:scale(.6); } }
+  .shimmer { font-size:13px; font-weight:500; color:transparent; background:linear-gradient(90deg, #7A7973 35%, #E8E6E1 50%, #7A7973 65%) 0 0 / 250% 100%;
+             -webkit-background-clip:text; background-clip:text; animation:shimmer 2.2s linear infinite; }
+  @keyframes shimmer { from { background-position:100% 0; } to { background-position:-150% 0; } }
+  .flash { animation:flash 1.2s step-end infinite; } @keyframes flash { 0% { opacity:1; } 60% { opacity:0; } }
+  .blink { animation:blink 4.2s step-end infinite; } @keyframes blink { 0% { opacity:1; } 40% { opacity:0; } 43% { opacity:1; } 88% { opacity:0; } 91% { opacity:1; } }
+  .steam { animation:steam 1.6s step-end infinite; } @keyframes steam { 0% { transform:translateY(0); opacity:1; } 33% { transform:translateY(-1px); opacity:.8; } 66% { transform:translateY(-2px); opacity:.45; } }
+  @media (prefers-reduced-motion: reduce) { .orb, .core, .shimmer, .flash, .blink, .steam { animation:none; } .shimmer { color:var(--dim); background:none; } }
+
+  #dock { position:absolute; left:0; right:0; bottom:0; z-index:2; padding:0 12px max(14px, env(safe-area-inset-bottom)); display:flex; flex-direction:column; gap:10px; }
+  #dock::before { content:""; position:absolute; left:0; right:0; bottom:0; height:150px; z-index:-1; pointer-events:none;
+                  background:linear-gradient(to top, rgba(26,26,25,0.92) 25%, rgba(26,26,25,0)); }
+  #cards { display:flex; flex-direction:column; gap:10px; max-height:62vh; overflow-y:auto; border-radius:24px; }
+  #cards:empty { display:none; }
+  .card { border-radius:24px; padding:16px; display:flex; flex-direction:column; gap:12px; background:rgba(36,36,34,0.42); }
+  .card-head { display:flex; align-items:center; gap:10px; }
+  .badge { width:30px; height:30px; border-radius:10px; background:rgba(91,155,255,0.14); color:var(--blue); display:flex; align-items:center; justify-content:center; flex:none; }
+  .card-title { font-weight:600; color:var(--text); }
+  .card-sub { font-size:12.5px; color:var(--dim); overflow-wrap:anywhere; }
+  .cmd { font:13.5px/1.55 var(--mono); background:rgba(0,0,0,0.25); border:0.5px solid rgba(255,255,255,0.07); border-radius:12px; padding:11px 12px;
+         color:var(--soft); white-space:pre-wrap; overflow-wrap:anywhere; max-height:30vh; overflow-y:auto; }
+  .cmd .p { color:var(--blue); } .cmd .plus { color:var(--plus); } .cmd .minus { color:var(--minus); }
+  .why { margin:-2px 2px 0; font-size:13.5px; line-height:1.5; color:#C9C7C1; }
+  .pair { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .btn { min-height:48px; border-radius:24px; padding:10px 16px; display:flex; align-items:center; justify-content:center; gap:6px; font-weight:600; text-align:center; }
+  .primary { background:var(--blue); color:#0E1116; box-shadow:inset 0 1px 0 rgba(255,255,255,0.25); }
+  .secondary { background:rgba(255,255,255,0.08); color:var(--text); box-shadow:inset 0 0.5px 0 rgba(255,255,255,0.16); }
+  .outline { min-height:44px; border:0.5px solid rgba(255,255,255,0.16); background:rgba(255,255,255,0.03); color:#C9C7C1; font-weight:500; font-size:13.5px; }
+  .outline code, .secondary code { background:none; color:var(--text); padding:0; }
+  .danger { background:rgba(255,107,91,0.14); color:var(--red); }
+  .timer { font-size:11.5px; color:var(--faint); text-align:center; }
+  .option { display:block; width:100%; text-align:left; min-height:48px; border-radius:16px; padding:11px 14px; background:rgba(255,255,255,0.06);
+            color:var(--text); font-weight:500; box-shadow:inset 0 0.5px 0 rgba(255,255,255,0.12); }
+  .option small { display:block; color:var(--dim); font-weight:400; font-size:13px; }
+  .option.on { box-shadow:inset 0 0 0 1.5px var(--blue); background:rgba(91,155,255,0.10); }
+  .options { display:flex; flex-direction:column; gap:6px; max-height:34vh; overflow-y:auto; }
+  .options > *, .card > *, #cards > * { flex:none; }
+  .keys { display:grid; grid-template-columns:repeat(6, 1fr); gap:6px; }
+  .keys button { min-height:40px; border-radius:12px; background:rgba(255,255,255,0.07); color:var(--text); font-size:14px; }
+  .long { max-height:40vh; overflow-y:auto; white-space:pre-wrap; overflow-wrap:anywhere; font-size:14px; color:var(--soft); }
+  .field { width:100%; min-height:48px; resize:none; background:rgba(0,0,0,0.25); color:var(--text); border:0.5px solid rgba(255,255,255,0.1);
+           border-radius:14px; padding:12px; font:15px var(--sans); outline:none; }
+  .field:focus { border-color:rgba(91,155,255,0.6); }
+  a.btn { text-decoration:none; }
+
+  #popup { border-radius:20px; max-height:38vh; overflow-y:auto; padding:6px; }
+  #popup:empty { display:none; }
+  #popup button { display:block; width:100%; text-align:left; padding:9px 12px; border-radius:12px; font:14px var(--mono); color:var(--text); overflow-wrap:anywhere; }
+  #popup small { display:block; font:12.5px var(--sans); color:var(--dim); }
+
+  #composer { border-radius:28px; padding:12px 10px 10px; display:flex; flex-direction:column; gap:10px; }
+  #attached { display:flex; gap:8px; padding:0 6px; overflow-x:auto; }
+  #attached:empty { display:none; }
   #attached div { position:relative; flex:none; }
-  #attached img { width:64px; height:64px; object-fit:cover; border-radius:10px; display:block; }
-  #attached button { position:absolute; top:-6px; right:-6px; width:22px; height:22px; border-radius:50%; background:#30363d;
-                     color:#fff; font-size:13px; padding:0; }
-  #attach { background:var(--panel); color:var(--dim); padding:0 12px; font-size:20px; }
-  #sheet { display:none; position:fixed; inset:0; background:var(--bg); z-index:6; flex-direction:column; }
-  #sheet.open { display:flex; }
-  #sheet-top { display:flex; align-items:center; gap:8px; padding:10px 12px; padding-top:max(10px, env(safe-area-inset-top));
-               border-bottom:1px solid var(--line); }
-  #sheet-top b { flex:1; }
-  #sheet-top button { background:var(--panel); color:var(--text); padding:8px 12px; }
-  #sheet-body { flex:1; overflow-y:auto; padding:12px; }
-  #sheet-body details { border:1px solid var(--line); border-radius:10px; margin:8px 0; overflow:hidden; }
-  #sheet-body summary { padding:10px 12px; cursor:pointer; overflow-wrap:anywhere; }
-  #sheet-body .plus { color:#3fb950; } #sheet-body .minus { color:#ff7b72; }
-  #sheet-body pre { margin:0; padding:8px 10px; background:#0b0f14; overflow-x:auto; font:12px/1.4 ui-monospace, Menlo, monospace; }
-  #sheet-body .big { display:block; width:100%; margin:8px 0; padding:14px; background:var(--blue); color:#fff; font-weight:700;
-                     text-align:center; border-radius:10px; text-decoration:none; }
-  #sheet-body p { color:var(--dim); } #sheet-body .hunk { color:var(--blue); }
-  footer { display:flex; gap:8px; padding:10px 12px; border-top:1px solid var(--line);
-           padding-bottom:max(10px, env(safe-area-inset-bottom)); }
-  textarea { flex:1; resize:none; height:48px; background:var(--panel); color:var(--text); border:1px solid var(--line);
-             border-radius:12px; padding:12px; font:inherit; }
-  #send { background:var(--blue); color:#fff; padding:0 18px; font-weight:700; }
-  #send:disabled { opacity:.4; }
-  #banner { display:none; text-align:center; padding:16px; }
-  #banner button { background:var(--green); color:#fff; padding:12px 22px; font-weight:700; }
-  #term { display:none; position:fixed; inset:0; background:#000; color:#c9d1d9; z-index:5; flex-direction:column; }
-  #term.open { display:flex; }
-  #term-top { display:flex; gap:8px; align-items:center; padding:8px 10px; padding-top:max(8px, env(safe-area-inset-top));
-              background:#0d1117; border-bottom:1px solid var(--line); }
-  #term-top span { flex:1; color:var(--dim); font-size:14px; }
-  #term-close { background:var(--panel); color:var(--text); padding:8px 12px; }
-  #term-wait { display:none; background:var(--amber); color:#000; font-weight:700; padding:8px 12px; }
-  #term-text { flex:1; overflow:auto; padding:8px 10px; white-space:pre; font:12px/1.35 ui-monospace, Menlo, "Roboto Mono", monospace; }
-  #term-ruler { position:absolute; visibility:hidden; white-space:pre; font:12px/1.35 ui-monospace, Menlo, "Roboto Mono", monospace; }
-  #term-bar { padding:8px 8px max(8px, env(safe-area-inset-bottom)); background:#0d1117; border-top:1px solid var(--line); }
-  #term-type { display:flex; gap:6px; margin-bottom:6px; }
-  #term-input { flex:1; min-width:0; background:var(--panel); color:var(--text); border:1px solid var(--line);
-                border-radius:10px; padding:10px; font:15px system-ui, sans-serif; }
-  #term-send { background:var(--blue); color:#fff; padding:0 14px; font:15px system-ui, sans-serif; }
+  #attached img { width:60px; height:60px; object-fit:cover; border-radius:12px; display:block; }
+  #attached button { position:absolute; top:-6px; right:-6px; width:22px; height:22px; border-radius:50%; background:#3A3A37; font-size:13px; }
+  #text { width:100%; max-height:30vh; min-height:28px; margin:0; padding:2px 8px; border:0; outline:none; resize:none; background:transparent;
+          color:var(--text); caret-color:var(--blue); font:16px/1.45 var(--sans); }
+  #text::placeholder { color:var(--faint); }
+  .bar { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+  .bar > div { display:flex; align-items:center; gap:8px; min-width:0; }
+  .round { width:44px; height:44px; border-radius:22px; flex:none; display:flex; align-items:center; justify-content:center; background:rgba(255,255,255,0.06); color:var(--soft); }
+  #mode { height:44px; padding:0 16px; border-radius:22px; background:rgba(255,255,255,0.06); color:#D6D4CE; font-size:14px; white-space:nowrap; }
+  #mode b { color:var(--blue); font-weight:500; }
+  #act.send { background:var(--blue); color:#0E1116; }
+  #act.stop { background:rgba(255,255,255,0.04); box-shadow:inset 0 0 0 1.5px rgba(255,255,255,0.35); }
+
+  .sheet { display:none; position:fixed; inset:0; z-index:6; background:var(--bg); flex-direction:column; }
+  .sheet.open { display:flex; }
+  .sheet-top { display:flex; align-items:center; gap:8px; padding:max(10px, env(safe-area-inset-top)) 12px 10px 20px; }
+  .sheet-top b { flex:1; font-size:17px; font-weight:600; }
+  .sheet-body { flex:1; overflow-y:auto; padding:8px 16px max(20px, env(safe-area-inset-bottom)); display:flex; flex-direction:column; gap:10px; }
+  .sheet-body p { margin:0 4px; color:var(--dim); }
+  .row-btn { display:flex; align-items:center; gap:12px; width:100%; min-height:56px; padding:12px 16px; border-radius:18px; background:var(--raised); text-align:left; }
+  .row-btn span { flex:1; } .row-btn small { color:var(--dim); }
+  .diff { border-radius:16px; background:var(--raised); overflow:hidden; }
+  .diff summary { padding:12px 14px; cursor:pointer; overflow-wrap:anywhere; font:13px var(--mono); }
+  .diff pre { margin:0; padding:10px 12px; background:#141413; overflow-x:auto; font:12px/1.45 var(--mono); }
+  .plus { color:var(--plus); } .minus { color:var(--minus); } .hunk { color:var(--blue); }
+
+  #term { background:#121211; }
+  #term-top button { color:var(--soft); }
+  #term-wait { display:none; background:var(--wait); color:#0E1116; font-weight:600; padding:8px 12px; border-radius:16px; font-size:13px; }
+  #term-text { flex:1; overflow:auto; padding:8px 12px; white-space:pre; color:#D6D4CE; font:12px/1.35 var(--mono); }
+  #term-ruler { position:absolute; visibility:hidden; white-space:pre; font:12px/1.35 var(--mono); }
+  #term-bar { padding:8px 8px max(8px, env(safe-area-inset-bottom)); display:flex; flex-direction:column; gap:8px; }
+  #term-type { display:flex; gap:6px; }
+  #term-input { flex:1; min-width:0; background:var(--raised); color:var(--text); border:0; border-radius:16px; padding:11px 14px; font:15px var(--sans); outline:none; }
   #term-keys { display:grid; grid-template-columns:repeat(6, 1fr); gap:6px; }
-  #term-keys button { background:var(--panel); color:var(--text); padding:12px 0; font:15px system-ui, sans-serif; }
+  #term-keys button { min-height:42px; border-radius:12px; background:var(--raised); font:14px var(--sans); }
 </style>
 </head>
 <body>
-<header>
-  <h1>🦘 Hopd <div id="status"><span class="dot"></span>connecting…</div></h1>
-  <button id="term-btn">Terminal</button>
-  <button id="stop">STOP</button>
-</header>
 <main id="log"></main>
-<div id="banner"><p>Claude is stopped.</p><button id="start">Start Claude</button></div>
-<div id="signin"></div>
-<div id="plan"></div>
-<div id="menu"></div>
-<div id="asks"></div>
-<div id="tools">
-  <button id="mode">Mode: …</button>
-  <button id="bell">🔔 Notify me</button>
-  <button id="slash">/</button>
-  <button id="changes">Changes</button>
-  <button id="preview">Preview</button>
-  <button id="esc">Esc</button>
-  <button id="trusted"></button>
-</div>
-<div id="attached"></div>
-<div id="popup"></div>
-<footer>
-  <button id="attach" aria-label="Add a photo">＋</button>
+<header>
+  <button id="settings" class="icon" aria-label="Settings"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h10"/></svg></button>
+  <div id="who"><div id="mascot"></div><div id="where">connecting…</div></div>
+  <button id="more" class="icon" aria-label="More"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg></button>
+</header>
+<div id="dock">
+  <div id="cards"></div>
+  <div id="popup" class="glass"></div>
+  <div id="composer" class="glass">
+    <div id="attached"></div>
+    <textarea id="text" rows="1" placeholder="Message Claude…" enterkeyhint="send" aria-label="Message for Claude"></textarea>
+    <div class="bar">
+      <div>
+        <button id="attach" class="round" aria-label="Add a photo"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
+        <button id="mode">Mode <b>…</b></button>
+      </div>
+      <button id="act" class="round" aria-label="Send"></button>
+    </div>
+  </div>
   <input id="photo" type="file" accept="image/*" multiple hidden>
-  <textarea id="text" placeholder="Message Claude…" enterkeyhint="send"></textarea>
-  <button id="send">Send</button>
-</footer>
-<div id="sheet"><div id="sheet-top"><b id="sheet-title"></b><button id="sheet-close">Close</button></div><div id="sheet-body"></div></div>
-<div id="term">
-  <div id="term-top"><span>Terminal</span><button id="term-wait">Claude is waiting for you</button><button id="term-close">Chat</button></div>
+</div>
+<div id="sheet" class="sheet"><div class="sheet-top"><b id="sheet-title"></b><button id="sheet-close" class="icon" aria-label="Close"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div><div id="sheet-body" class="sheet-body"></div></div>
+<div id="term" class="sheet">
+  <div id="term-top" class="sheet-top"><b>Terminal</b><button id="term-wait">Claude is waiting for you</button><button id="term-close" class="icon" aria-label="Back to the chat"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
   <div id="term-text"></div><span id="term-ruler"></span>
-  <div id="term-bar"><div id="term-type"><input id="term-input" placeholder="Message Claude…" enterkeyhint="send" autocomplete="off"><button id="term-send">Send</button></div><div id="term-keys"></div></div>
+  <div id="term-bar"><div id="term-type"><input id="term-input" placeholder="Type into the terminal…" enterkeyhint="send" autocomplete="off"><button id="term-send" class="round" aria-label="Send"></button></div><div id="term-keys"></div></div>
 </div>
 <script>
 const base = location.pathname.replace(/\/$/, "");
 const $ = id => document.getElementById(id);
-let lastCount = -1, lastSeen = -1, sending = false, outbox = null;
+let lastCount = -1, lastSeen = -1, sending = false, outbox = null, state = null;
 
 async function api(path, body) {
   const res = await fetch(base + path, body === undefined ? {} :
@@ -174,10 +197,54 @@ function el(tag, cls, text) {
   return node;
 }
 
+// `code` in a line of text becomes a code chip; nothing is parsed as HTML.
+function rich(node, text) {
+  String(text).split(/(`[^`\n]+`)/).forEach(part => {
+    node.append(part.length > 2 && part.startsWith("`") && part.endsWith("`") ? el("code", "", part.slice(1, -1)) : part);
+  });
+  return node;
+}
+
+const ICONS = {
+  arrow: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg>',
+  stop: '<svg width="14" height="14" viewBox="0 0 14 14"><rect width="14" height="14" rx="2.5" fill="currentColor"/></svg>',
+  chevron: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg>',
+  terminal: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m4 17 6-6-6-6M12 19h8"/></svg>',
+  pencil: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>',
+  globe: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg>',
+  ask: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M9 9a3 3 0 1 1 4 2.8c-.7.3-1 .9-1 1.6V14M12 18h.01"/></svg>',
+  plan: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>',
+  key: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M17 6l3 3"/></svg>',
+};
+
+// The mascot shows Claude's state: coffee when it is done, a blinking antenna while it works,
+// a yellow antenna when it waits for you, grey when it is stopped.
+const BODY = '<rect x="2" y="0" width="3" height="1"/><rect x="3" y="1" width="1" height="1"/><rect x="1" y="2" width="5" height="1"/><rect x="0" y="3" width="7" height="4"/><rect x="1" y="7" width="5" height="1"/><rect x="2" y="8" width="1" height="1"/><rect x="4" y="8" width="1" height="1"/>';
+const EYES = '<g class="blink" fill="#0E1116"><rect x="1" y="4" width="1" height="1"/><rect x="4" y="4" width="1" height="1"/></g>';
+const MASCOT = {
+  working: `<svg viewBox="0 0 7 9" width="28" height="36" shape-rendering="crispEdges"><g fill="#5B9BFF">${BODY}</g><g class="flash" fill="#A9C9FF"><rect x="2" y="0" width="3" height="1"/><rect x="3" y="1" width="1" height="1"/></g>${EYES}</svg>`,
+  waiting: `<svg viewBox="0 0 7 9" width="28" height="36" shape-rendering="crispEdges"><g fill="#5B9BFF">${BODY}</g><rect x="2" y="0" width="3" height="1" fill="#FFC95B"/>${EYES}</svg>`,
+  stopped: `<svg viewBox="0 0 7 9" width="28" height="36" shape-rendering="crispEdges"><g fill="#55554F">${BODY}</g><g fill="#1A1A19"><rect x="1" y="4" width="1" height="1"/><rect x="4" y="4" width="1" height="1"/></g></svg>`,
+  ready: '<svg viewBox="0 0 25 18" width="50" height="36" shape-rendering="crispEdges" style="overflow:visible"><g fill="#5B9BFF"><rect x="4" y="0" width="6" height="2"/><rect x="6" y="2" width="2" height="2"/><rect x="2" y="4" width="10" height="2"/><rect x="0" y="6" width="14" height="3"/><rect x="0" y="9" width="4" height="2"/><rect x="6" y="9" width="4" height="2"/><rect x="12" y="9" width="2" height="2"/><rect x="0" y="11" width="14" height="1"/><rect x="0" y="12" width="16" height="2"/><rect x="17" y="12" width="1" height="2"/><rect x="2" y="14" width="10" height="2"/><rect x="4" y="16" width="2" height="2"/><rect x="8" y="16" width="2" height="2"/></g><g fill="#EEF2F6"><rect x="18" y="9" width="7" height="1"/><rect x="18" y="10" width="1" height="1"/><rect x="24" y="10" width="1" height="1"/><rect x="16" y="11" width="8" height="1"/><rect x="16" y="12" width="1" height="2"/><rect x="18" y="12" width="6" height="2"/><rect x="16" y="14" width="8" height="1"/><rect x="18" y="15" width="6" height="1"/><rect x="19" y="16" width="4" height="1"/></g><rect x="19" y="10" width="5" height="1" fill="#6B3E26"/><g fill="#BAC4CF"><rect x="24" y="11" width="1" height="5"/><rect x="23" y="16" width="1" height="1"/></g><g class="blink" fill="#0E1116"><rect x="4" y="9" width="2" height="2"/><rect x="10" y="9" width="2" height="2"/></g><g class="steam" fill="#7D8793"><rect x="20" y="4" width="1" height="1"/><rect x="23" y="4" width="1" height="1"/><rect x="21" y="5" width="1" height="1"/><rect x="24" y="5" width="1" height="1"/><rect x="20" y="6" width="1" height="1"/><rect x="23" y="6" width="1" height="1"/></g></svg>',
+};
+let mascotNow = "";
+function setMascot(mood, label) {
+  if (mood !== mascotNow) { $("mascot").innerHTML = MASCOT[mood]; mascotNow = mood; }
+  $("where").textContent = label;
+  $("where").classList.toggle("waiting", mood === "waiting");
+}
+
+function thinking() {
+  const box = el("div", "thinking");
+  box.innerHTML = '<svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true"><defs><linearGradient id="glob" x1="0" y1="0" x2="36" y2="36" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#7FB8FF"/><stop offset=".55" stop-color="#5B9BFF"/><stop offset="1" stop-color="#9C86FF"/></linearGradient><filter id="goo" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur in="SourceGraphic" stdDeviation="2.6" result="b"/><feColorMatrix in="b" values="1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 22 -9"/></filter></defs><g filter="url(#goo)" fill="url(#glob)"><circle class="core" cx="18" cy="18" r="3.6"/><g class="orb"><circle cx="29" cy="18" r="3.8"/></g><g class="orb o2"><circle cx="29" cy="18" r="3.1"/></g><g class="orb o3"><circle cx="29" cy="18" r="2.5"/></g><g class="orb o4"><circle cx="29" cy="18" r="1.9"/></g></g></svg>';
+  box.append(el("span", "shimmer", "Thinking…"));
+  return box;
+}
+
 // A message, with the photos sent along with it shown as pictures instead of their paths.
 const PHOTO = /\s*\[image: [^\]]*\/([\w-]+\.(?:jpg|png|gif|webp))\]/g;
-function bubble(role, text) {
-  const node = el("div", "msg " + role, text.replace(PHOTO, "").trim());
+function userBubble(text) {
+  const node = el("div", "user", text.replace(PHOTO, "").trim());
   for (const [, name] of text.matchAll(PHOTO)) {
     const img = el("img");
     img.src = base + "/api/image?name=" + encodeURIComponent(name);
@@ -187,53 +254,135 @@ function bubble(role, text) {
   return node;
 }
 
-function renderMessages(messages, thinking) {
+// Tool calls in a row fold into one line: "3 actions · Read, Edit". Open ones stay open.
+const openGroups = new Set();
+function actions(group) {
+  const box = el("details", "actions");
+  const id = group[0].n;
+  box.open = openGroups.has(id);
+  box.ontoggle = () => { if (box.open) openGroups.add(id); else openGroups.delete(id); };
+  const verbs = [...new Set(group.map(m => m.text.split(":")[0]))];
+  const head = el("summary");
+  head.innerHTML = ICONS.chevron;
+  head.append(`${group.length} action${group.length > 1 ? "s" : ""} · ${verbs.join(", ")}`);
+  box.append(head);
+  for (const m of group) {
+    const at = m.text.indexOf(":");
+    const row = el("div", "act");
+    row.append(el("b", "", at < 0 ? m.text : m.text.slice(0, at)), el("span", "", at < 0 ? "" : m.text.slice(at + 1).trim()));
+    box.append(row);
+  }
+  return box;
+}
+
+function renderMessages(messages, busy, waiting) {
   if (outbox && messages.some(m => m.n > outbox.after && m.role === "user")) outbox = null;
   const last = messages.length ? messages[messages.length - 1].n : -1;
-  const key = last + (outbox ? "+" : "") + (thinking ? "~" : "");
+  const key = last + (outbox ? "+" : "") + (busy ? "~" : "") + (waiting ? "?" : "");
   if (key === lastCount) return;
   const log = $("log");
-  const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 80 || lastCount < 0;
-  log.replaceChildren(...messages.map(m => m.role === "tool" ? el("div", "tool", "› " + m.text)
-    : m.role === "note" ? el("div", "note", m.text) : m.role === "output" ? el("div", "output", m.text) : bubble(m.role, m.text)));
-  if (outbox) {
-    log.append(bubble("user", outbox.text));
-    log.append(el("div", "note", "sending…"));
+  const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 120 || lastCount < 0;
+  const nodes = [];
+  for (let i = 0; i < messages.length; i++) {
+    const m = messages[i];
+    if (m.role === "tool") {
+      const group = [m];
+      while (messages[i + 1]?.role === "tool") group.push(messages[++i]);
+      nodes.push(actions(group));
+    } else if (m.role === "user") nodes.push(userBubble(m.text));
+    else if (m.role === "note") nodes.push(el("div", "note", m.text));
+    else if (m.role === "output") nodes.push(el("div", "output", m.text));
+    else nodes.push(rich(el("div", "said"), m.text));
   }
-  if (thinking || outbox) {
-    const dots = el("div", "msg assistant typing");
-    dots.append(el("i"), el("i"), el("i"));
-    log.append(dots);
-  }
+  if (outbox) nodes.push(userBubble(outbox.text));
+  if (outbox && !waiting) nodes.push(el("div", "note", "sending…"));
+  if (!waiting && (busy || outbox)) nodes.push(thinking());
+  log.replaceChildren(...nodes);
   lastCount = key;
   if (atBottom) log.scrollTop = log.scrollHeight;
 }
 
+function card(icon, title, sub) {
+  const box = el("div", "card glass");
+  const head = el("div", "card-head");
+  const badge = el("div", "badge");
+  badge.innerHTML = ICONS[icon];
+  const words = el("div");
+  words.append(el("div", "card-title", title));
+  if (sub) words.append(el("div", "card-sub", sub));
+  head.append(badge, words);
+  box.append(head);
+  return box;
+}
+const lock = box => box.querySelectorAll("button, textarea").forEach(b => { b.disabled = true; });
+
+// What a request would do, the way the laptop shows it: the command, or the edit as - and + lines.
+function requestDetail(a) {
+  const input = a.input || {};
+  const box = el("div", "cmd");
+  if (a.tool === "Bash") {
+    box.append(el("span", "p", "$ "), String(input.command ?? "").slice(0, 2000));
+  } else if (input.old_string !== undefined || input.content !== undefined) {
+    const lines = [];
+    if (input.old_string) lines.push(...String(input.old_string).split("\n").slice(0, 12).map(l => ["minus", "- " + l]));
+    lines.push(...String(input.new_string ?? input.content ?? "").split("\n").slice(0, 16).map(l => ["plus", "+ " + l]));
+    box.append(...lines.map(([cls, l]) => el("div", cls, l)));
+  } else {
+    box.textContent = String(input.url || input.file_path || JSON.stringify(input, null, 1)).slice(0, 2000);
+  }
+  return box;
+}
+
+function approvalCard(a) {
+  const input = a.input || {};
+  const edit = ["Edit", "Write", "MultiEdit", "NotebookEdit"].includes(a.tool);
+  const [icon, title, sub] = a.tool === "Bash" ? ["terminal", "Run this command?", a.cwd && "in " + a.cwd]
+    : edit ? ["pencil", "Change this file?", input.file_path || input.notebook_path]
+    : a.tool === "WebFetch" ? ["globe", "Open this page?", input.url]
+    : ["key", "Use " + a.tool + "?", a.cwd && "in " + a.cwd];
+  const box = card(icon, title, sub);
+  box.append(requestDetail(a));
+  const why = input.description || input.prompt;
+  if (why) box.append(el("p", "why", String(why).slice(0, 300)));
+  const pair = el("div", "pair");
+  const no = el("button", "btn secondary", "No"), yes = el("button", "btn primary", "Yes");
+  no.onclick = () => decide(a.id, "deny", box);
+  yes.onclick = () => decide(a.id, "allow", box);
+  pair.append(no, yes);
+  box.append(pair);
+  if (a.always) {
+    const always = rich(el("button", "btn outline"), "Always allow " + a.always);
+    always.onclick = () => decide(a.id, "always", box);
+    box.append(always);
+  }
+  const timer = el("div", "timer");
+  timer.dataset.deadline = String((a.ts || Date.now()) + 540000);
+  box.append(timer);
+  return box;
+}
+
 // Claude's multiple-choice questions: one button per option, plus room for your own answer.
 function questionCard(a) {
-  const card = el("div", "ask");
+  const box = card("ask", a.input.questions.length > 1 ? "Claude has questions" : "Claude asks");
   const picked = new Map();
-  const send = el("button", "yes", "Send");
-  const skip = el("button", "no", "Skip");
+  const send = el("button", "btn primary", "Send");
+  const skip = el("button", "btn secondary", "Skip");
   const ready = () => { send.disabled = a.input.questions.some(q => !picked.get(q.question)); };
   for (const q of a.input.questions) {
-    const title = el("div");
-    title.append(el("b", "", q.header ? q.header + ": " : ""), q.question);
-    card.append(title);
+    box.append(el("div", "card-title", (q.header ? q.header + ": " : "") + q.question));
     const chosen = new Set();
     const buttons = [];
-    const other = el("textarea");
+    const other = el("textarea", "field");
     other.placeholder = "Or write your own answer";
-    other.style.cssText = "width:100%;height:48px;margin:6px 0 12px";
     const update = () => {
-      buttons.forEach(([label, b]) => { b.style.outline = chosen.has(label) ? "3px solid var(--blue)" : ""; });
+      buttons.forEach(([label, b]) => b.classList.toggle("on", chosen.has(label)));
       picked.set(q.question, other.value.trim() || [...chosen].join(", "));
       ready();
     };
+    const list = el("div", "options");
     for (const o of q.options) {
-      const b = el("button", "no", o.label);
-      b.style.cssText = "display:block;width:100%;text-align:left;margin:6px 0;padding:12px;color:#fff";
-      if (o.description && o.description !== o.label) b.append(el("div", "note", o.description));
+      const b = el("button", "option", o.label);
+      if (o.description && o.description !== o.label) b.append(el("small", "", o.description));
       b.onclick = () => {
         const had = chosen.has(o.label);
         if (!q.multiSelect) chosen.clear();
@@ -242,187 +391,183 @@ function questionCard(a) {
         update();
       };
       buttons.push([o.label, b]);
-      card.append(b);
+      list.append(b);
     }
     other.oninput = () => { if (other.value.trim()) chosen.clear(); update(); };
-    card.append(other);
+    box.append(list, other);
   }
   send.onclick = async () => {
     send.disabled = skip.disabled = true;
     try { await api("/api/decide", { id: a.id, answers: Object.fromEntries(picked) }); } catch (e) { alert(e.message); ready(); skip.disabled = false; }
     refresh();
   };
-  skip.onclick = () => decide(a.id, "deny", card);
-  const row = el("div", "row");
-  row.append(skip, send);
-  card.append(row);
+  skip.onclick = () => decide(a.id, "deny", box);
+  const pair = el("div", "pair");
+  pair.append(skip, send);
+  box.append(pair);
   ready();
-  return card;
-}
-
-// Rebuilt only when the set of requests changes, so a refresh never wipes a half-made choice.
-let asksKey = "";
-function renderAsks(asks) {
-  const key = asks.map(a => a.id).join();
-  if (key === asksKey) return;
-  asksKey = key;
-  $("asks").replaceChildren(...asks.map(a => {
-    if (a.tool === "AskUserQuestion" && a.input?.questions?.length) return questionCard(a);
-    const card = el("div", "ask");
-    const title = el("div");
-    title.append(el("b", "", "Claude wants to use " + a.tool));
-    const detail = a.input.command || a.input.file_path || a.input.url || JSON.stringify(a.input, null, 1);
-    const row = el("div", "row");
-    const yes = el("button", "yes", "Yes"), no = el("button", "no", "No");
-    yes.onclick = () => decide(a.id, "allow", card);
-    no.onclick = () => decide(a.id, "deny", card);
-    row.append(no, yes);
-    card.append(title, el("pre", "", String(detail).slice(0, 1500)), row);
-    if (a.always) {
-      const always = el("button", "no choice", "Yes, and always allow " + a.always.replace(/`/g, ""));
-      always.style.cssText = "font-size:15px;font-weight:600;margin-top:10px";
-      always.onclick = () => decide(a.id, "always", card);
-      card.append(always);
-    }
-    return card;
-  }));
+  return box;
 }
 
 // Claude's plan, with the choices its approval screen offers. A digit picks one at once; the
 // "what to change" choice takes your words, typed on its line and sent with Enter.
-let planKey = "";
-function renderPlan(plan) {
-  const key = plan ? plan.text + "|" + plan.options.map(o => o.key + o.label).join() : "";
-  if (key === planKey) return;
-  planKey = key;
-  if (!plan) return $("plan").replaceChildren();
-  const card = el("div", "ask");
-  const title = el("div");
-  title.append(el("b", "", "Plan ready"));
-  card.append(title, el("div", "plan-text", plan.text || "Open the terminal to read the plan."));
-  const lock = () => card.querySelectorAll("button, textarea").forEach(b => { b.disabled = true; });
+function planCard(plan) {
+  const box = card("plan", "Plan ready", "Read it, then choose how Claude goes on");
+  box.append(el("div", "long", plan.text || "Open the terminal to read the plan."));
   const choose = async (keys, text) => {
-    lock();
+    lock(box);
     try {
       await api("/api/keys", { keys });
       if (text) await api("/api/type", { text, enter: true });
-    } catch (e) { alert(e.message); planKey = ""; }
+    } catch (e) { alert(e.message); cardsKey = ""; }
     refresh();
   };
   plan.options.filter(o => !o.feedback).forEach((o, i) => {
-    const b = el("button", (i === 0 ? "yes" : "no") + " choice", o.label);
+    const b = el("button", "btn " + (i === 0 ? "primary" : "secondary"), o.label);
     b.onclick = () => choose([o.key]);
-    card.append(b);
+    box.append(b);
   });
   const change = plan.options.find(o => o.feedback);
   if (change) {
-    const note = el("textarea");
+    const note = el("textarea", "field");
     note.placeholder = "What should change?";
-    note.style.cssText = "width:100%;height:60px;margin:10px 0 0";
-    const ask = el("button", "no choice", "Ask for changes");
+    const ask = el("button", "btn outline", "Ask for changes");
     ask.onclick = () => (note.value.trim() ? choose([change.key], note.value.trim()) : note.focus());
-    card.append(note, ask);
+    box.append(note, ask);
   }
-  $("plan").replaceChildren(card);
+  return box;
 }
 
-// Any other menu Claude Code shows (/model, /effort, rewind…). Numbered choices become buttons
-// that move the cursor there and press Enter; the arrows and Esc cover the rest.
-let menuKey = "";
-function renderMenu(menu) {
-  const key = menu ? menu.text : "";
-  if (key === menuKey) return;
-  menuKey = key;
-  if (!menu) return $("menu").replaceChildren();
-  const card = el("div", "ask");
-  const title = el("div");
-  title.append(el("b", "", menu.title || "Claude Code is asking"));
-  card.append(title);
+// Any other menu Claude Code shows (/model, /effort, rewind…). Numbered choices move the cursor
+// there and press Enter; the keys cover menus without numbers.
+function menuCard(menu) {
+  const box = card("plan", menu.title || "Claude Code is asking");
   const press = async keys => {
-    card.querySelectorAll("button").forEach(b => { b.disabled = true; });
+    lock(box);
     try { await api("/api/keys", { keys }); } catch (e) { alert(e.message); }
-    menuKey = null; setTimeout(refresh, 400); // whatever comes next is drawn, even "no menu"
+    cardsKey = null;
+    setTimeout(refresh, 400);
   };
-  // The keys come first, so Esc is in reach however long the menu is.
   const keys = el("div", "keys");
   for (const [label, k] of [["Esc", "Escape"], ["↑", "Up"], ["↓", "Down"], ["←", "Left"], ["→", "Right"], ["Enter", "Enter"]]) {
     const b = el("button", "", label);
     b.onclick = () => press([k]);
     keys.append(b);
   }
-  card.append(keys);
-  const list = el("div", "menu-options");
-  card.append(list);
+  box.append(keys);
   if (menu.options.length) {
+    const list = el("div", "options");
     const at = Math.max(0, menu.options.findIndex(o => o.current));
     menu.options.forEach((o, i) => {
-      const b = el("button", "no choice" + (o.current ? " current" : ""), o.label);
+      const b = el("button", "option" + (o.current ? " on" : ""), o.label);
       if (o.about) b.append(el("small", "", o.about));
       const steps = i - at;
       b.onclick = () => press([...Array(Math.abs(steps)).fill(steps > 0 ? "Down" : "Up"), "Enter"]);
       list.append(b);
     });
+    box.append(list);
   } else {
-    list.append(el("div", "plan-text", menu.text));
+    box.append(el("div", "long", menu.text));
   }
-  $("menu").replaceChildren(card);
+  return box;
 }
 
-let signInUrl = null;
-function renderSignIn(info) {
-  const box = $("signin");
-  if (!info) { box.replaceChildren(); signInUrl = null; return; }
-  if (info.url === signInUrl) return;
-  signInUrl = info.url;
-  const card = el("div", "ask");
-  const title = el("div"); title.append(el("b", "", "Connect " + info.service));
-  const open = el("a", "", "1. Sign in");
+function signInCard(info) {
+  const box = card("key", "Connect " + info.service);
+  const open = el("a", "btn primary", "1. Sign in");
   open.href = info.url; open.target = "_blank"; open.rel = "noopener noreferrer";
-  open.style.cssText = "display:block;margin:10px 0;padding:12px;border-radius:10px;background:var(--blue);color:#fff;text-align:center;font-weight:700;text-decoration:none";
-  const hint = el("div", "", "2. After signing in, the page will show an error. That is normal. Copy the address from the address bar and paste it here:");
-  hint.style.cssText = "font-size:14px;color:var(--dim)";
-  const input = el("textarea"); input.style.cssText = "width:100%;height:60px;margin:8px 0";
-  const done = el("button", "yes", "Connect");
-  done.style.cssText = "width:100%;padding:12px;color:#fff;font-weight:700";
+  const input = el("textarea", "field");
+  input.placeholder = "Paste the address here";
+  const done = el("button", "btn secondary", "Connect");
   done.onclick = async () => {
     const text = input.value.trim();
     if (!text) return;
     done.disabled = true;
     try { await api("/api/send", { text }); } catch (e) { alert(e.message); done.disabled = false; }
   };
-  card.append(title, open, hint, input, done);
-  box.replaceChildren(card);
+  box.append(open, el("p", "why", "2. After signing in, the page shows an error. That is normal: copy the address from the address bar and paste it here."), input, done);
+  return box;
 }
 
-async function decide(id, decision, card) {
-  card.querySelectorAll("button").forEach(b => b.disabled = true);
-  try { await api("/api/decide", { id, decision }); } catch (e) { alert(e.message); asksKey = ""; }
+function stoppedCard(killed) {
+  const box = card("terminal", killed ? "You stopped Claude" : "Claude is not running", "The conversation is kept");
+  const start = el("button", "btn primary", "Start Claude");
+  start.onclick = async () => {
+    start.disabled = true; start.textContent = "Starting…";
+    try { await api("/api/start", {}); } catch (e) { alert(e.message); }
+    cardsKey = ""; refresh();
+  };
+  box.append(start);
+  return box;
+}
+
+// Cards are rebuilt only when what they show changes, so a refresh never wipes a half-made choice.
+let cardsKey = "";
+function renderCards(s) {
+  const key = JSON.stringify([s.running, s.killed, s.signIn?.url, s.plan, s.menu?.text, s.pending.map(a => a.id)]);
+  if (key === cardsKey) return;
+  cardsKey = key;
+  const list = [];
+  if (!s.running) list.push(stoppedCard(s.killed));
+  if (s.signIn) list.push(signInCard(s.signIn));
+  if (s.plan) list.push(planCard(s.plan));
+  if (s.menu) list.push(menuCard(s.menu));
+  for (const a of s.pending) list.push(a.tool === "AskUserQuestion" && a.input?.questions?.length ? questionCard(a) : approvalCard(a));
+  $("cards").replaceChildren(...list);
+  tick();
+  padLog();
+}
+
+function padLog() {
+  const log = $("log");
+  const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 120;
+  log.style.paddingBottom = $("dock").offsetHeight + 16 + "px";
+  if (atBottom) log.scrollTop = log.scrollHeight;
+}
+
+function tick() {
+  for (const t of $("cards").querySelectorAll("[data-deadline]")) {
+    const left = Math.max(0, Math.round((Number(t.dataset.deadline) - Date.now()) / 1000));
+    t.textContent = "No answer in " + Math.floor(left / 60) + ":" + String(left % 60).padStart(2, "0") + " counts as no";
+  }
+}
+
+async function decide(id, decision, box) {
+  lock(box);
+  try { await api("/api/decide", { id, decision }); } catch (e) { alert(e.message); cardsKey = ""; }
   refresh();
 }
+
+// Send when there is something to send; while Claude works, the same button interrupts it.
+function updateAct() {
+  const hasText = $("text").value.trim() || attached.length;
+  const stop = !hasText && state?.busy;
+  $("act").className = "round " + (stop ? "stop" : "send");
+  $("act").innerHTML = stop ? ICONS.stop : ICONS.arrow;
+  $("act").setAttribute("aria-label", stop ? "Interrupt (Esc)" : "Send");
+  $("act").disabled = sending || (!hasText && !stop);
+}
+
+const MODES = { normal: "ask", accept: "accept edits", plan: "plan", auto: "auto", bypass: "bypass" };
 
 async function refresh() {
   try {
     const looking = document.visibilityState === "visible" && document.hasFocus();
     const s = await api("/api/state" + (looking ? "?looking=1" : ""));
-    const dot = s.running ? (s.busy ? "busy" : "idle") : "";
-    const label = !s.running ? (s.killed ? "stopped by you" : "not running") : s.busy ? "working…" : "ready";
-    $("status").innerHTML = `<span class="dot ${dot}"></span>`;
-    $("status").append(label);
-    $("banner").style.display = s.running ? "none" : "block";
-    $("send").disabled = sending;
+    state = s;
+    const waiting = s.pending.length || s.plan || s.menu;
+    const mood = !s.running ? "stopped" : waiting ? "waiting" : s.busy ? "working" : "ready";
+    const word = { stopped: s.killed ? "stopped by you" : "not running", waiting: "waiting for you", working: "working", ready: "ready" }[mood];
+    setMascot(mood, (s.project ? s.project + " · " : "") + word);
     if (!outbox) lastSeen = s.messages.length ? s.messages[s.messages.length - 1].n : -1;
-    renderMessages(s.messages, s.busy && s.pending.length === 0 && !s.plan && !s.menu);
-    renderPlan(s.plan);
-    renderMenu(s.menu);
-    renderAsks(s.pending);
-    renderSignIn(s.signIn);
+    renderMessages(s.messages, s.busy, Boolean(waiting));
+    renderCards(s);
+    $("text").placeholder = s.pending.length ? "Or tell Claude what to do instead…" : "Message Claude…";
     $("term-wait").style.display = s.pending.length ? "block" : "none";
-    $("mode").textContent = "Mode: " + (MODES[s.mode] || s.mode);
-    $("mode").classList[s.mode === "normal" ? "remove" : "add"]("on");
-    $("trusted").style.display = s.trusted ? "block" : "none";
-    $("trusted").textContent = "Always allowed (" + s.trusted + ")";
+    $("mode").replaceChildren("Mode ", el("b", "", MODES[s.mode] || s.mode));
+    updateAct();
   } catch (e) {
-    $("status").textContent = "offline";
+    setMascot("stopped", "offline");
   }
 }
 
@@ -430,10 +575,11 @@ async function sendMessage() {
   const typed = $("text").value.trim();
   const photos = attached.slice();
   if ((!typed && !photos.length) || sending) return;
-  sending = true; $("send").disabled = true;
+  sending = true;
   closePopup();
   outbox = { text: typed || "📷", after: lastSeen };
   $("text").value = "";
+  grow();
   lastCount = -2; refresh();
   try {
     const paths = [];
@@ -445,7 +591,7 @@ async function sendMessage() {
     const text = [typed || "Look at this picture.", ...paths.map(p => "[image: " + p + "]")].join(" ");
     await api("/api/send", { text });
     setAttached([]);
-    // Claude has it. Some commands never show up in the conversation, so don't wait for it forever.
+    // Some commands never show up in the conversation, so don't wait for them forever.
     const sentOne = outbox;
     setTimeout(() => { if (outbox === sentOne) { outbox = null; lastCount = -2; refresh(); } }, 15000);
   } catch (e) {
@@ -455,12 +601,27 @@ async function sendMessage() {
   sending = false; refresh();
 }
 
-// Photos: made smaller on the phone (which also drops their location data) before they upload.
+const press = async keys => { try { await api("/api/keys", { keys }); } catch (e) { alert(e.message); } setTimeout(refresh, 400); };
+$("act").onclick = () => ($("act").classList.contains("stop") ? press(["Escape"]) : sendMessage());
+$("mode").onclick = () => press(["BTab"]);
+
+function grow() {
+  const box = $("text");
+  box.style.height = "auto";
+  box.style.height = box.scrollHeight + "px";
+  updateAct();
+  padLog();
+}
+$("text").addEventListener("input", grow);
+$("text").addEventListener("keydown", e => {
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendMessage(); }
+});
+
+// Photos are made smaller on the phone (which also drops their location data) before they upload.
 let attached = [];
 function setAttached(list) {
   attached.forEach(p => { if (!list.includes(p)) URL.revokeObjectURL(p.url); });
   attached = list;
-  $("attached").classList.toggle("on", list.length > 0);
   $("attached").replaceChildren(...list.map(p => {
     const box = el("div"), img = el("img"), drop = el("button", "", "×");
     img.src = p.url;
@@ -468,6 +629,8 @@ function setAttached(list) {
     box.append(img, drop);
     return box;
   }));
+  updateAct();
+  padLog();
 }
 async function shrink(file) {
   try {
@@ -484,13 +647,16 @@ $("photo").onchange = async () => {
   const picked = [...$("photo").files].slice(0, 4 - attached.length);
   $("photo").value = "";
   const added = [];
-  for (const f of picked) { const blob = await shrink(f); added.push({ blob, url: URL.createObjectURL(blob) }); }
+  for (const f of picked) {
+    const blob = await shrink(f);
+    added.push({ blob, url: URL.createObjectURL(blob) });
+  }
   setAttached([...attached, ...added]);
 };
 
 // Typing / lists commands; @ lists the project's files. A pick fills in the text.
 let commands = null, fileTimer = null;
-function closePopup() { $("popup").classList.remove("open"); $("popup").replaceChildren(); }
+function closePopup() { $("popup").replaceChildren(); }
 function showPopup(items) {
   if (!items.length) return closePopup();
   $("popup").replaceChildren(...items.map(([label, note, pick]) => {
@@ -499,7 +665,6 @@ function showPopup(items) {
     b.onclick = pick;
     return b;
   }));
-  $("popup").classList.add("open");
 }
 async function suggest() {
   const box = $("text");
@@ -537,17 +702,42 @@ async function suggest() {
   closePopup();
 }
 $("text").addEventListener("input", suggest);
-$("slash").onclick = () => { $("text").value = "/"; $("text").focus(); suggest(); };
 
-// Full-screen pages for the changes and the app preview.
 function openSheet(title, ...nodes) {
   $("sheet-title").textContent = title;
   $("sheet-body").replaceChildren(...nodes);
   $("sheet").classList.add("open");
 }
-$("sheet-close").onclick = () => $("sheet").classList.remove("open");
+const closeSheet = () => $("sheet").classList.remove("open");
+$("sheet-close").onclick = closeSheet;
 
-$("changes").onclick = async () => {
+function rowButton(label, note, onclick, cls = "") {
+  const b = el("button", "row-btn " + cls);
+  b.append(el("span", "", label));
+  if (note) b.append(el("small", "", note));
+  b.onclick = onclick;
+  return b;
+}
+
+$("more").onclick = () => openSheet("More",
+  rowButton("Commands", "/", () => { closeSheet(); $("text").value = "/"; $("text").focus(); suggest(); }),
+  rowButton("Changes", "since the last commit", showChanges),
+  rowButton("Preview", "apps Claude started", showPreview),
+  rowButton("Terminal", "the real Claude Code screen", () => { closeSheet(); openTerminal(); }));
+
+$("settings").onclick = () => {
+  const bell = rowButton("Notifications", notifyOn ? "on" : "off", toggleNotifications);
+  bell.id = "bell";
+  const trusted = state?.trusted ?? 0;
+  const stop = rowButton("Stop Claude", "cancels everything it is doing", async () => {
+    if (!confirm("Stop Claude now? Everything it is doing will be cancelled.")) return;
+    try { await api("/api/kill", {}); } catch (e) { return alert(e.message); }
+    closeSheet(); refresh();
+  }, "danger");
+  openSheet("Settings", bell, rowButton("Always allowed", trusted ? String(trusted) : "none", showTrusted), stop);
+};
+
+async function showChanges() {
   openSheet("Changes", el("p", "", "Loading…"));
   let c;
   try { c = await api("/api/changes"); } catch (e) { return openSheet("Changes", el("p", "", e.message)); }
@@ -555,70 +745,69 @@ $("changes").onclick = async () => {
   if (!c.files.length) return openSheet("Changes", el("p", "", "No changes since the last commit."));
   const total = c.files.reduce((n, f) => [n[0] + f.added, n[1] + f.removed], [0, 0]);
   openSheet("Changes", el("p", "", c.files.length + " files · +" + total[0] + " −" + total[1] + " since the last commit"), ...c.files.map(f => {
-    const box = el("details"), head = el("summary");
+    const box = el("details", "diff"), head = el("summary");
     head.append(f.file + " ", el("span", "plus", "+" + f.added), " ", el("span", "minus", "−" + f.removed), f.status === "modified" ? "" : " · " + f.status);
     const pre = el("pre");
     pre.append(...f.diff.split("\n").map(line => el("div", line.startsWith("+") ? "plus" : line.startsWith("-") ? "minus" : line.startsWith("@@") ? "hunk" : "", line || " ")));
     box.append(head, pre);
     return box;
   }));
-};
+}
 
-$("trusted").onclick = async () => {
+async function showTrusted() {
   let rules = [];
   try { rules = (await api("/api/trust")).rules; } catch (e) { return alert(e.message); }
-  const forget = el("button", "big", "Forget them all");
+  if (!rules.length) return openSheet("Always allowed", el("p", "", "Nothing yet. \"Always allow\" on a request adds it here until the next move."));
+  const forget = el("button", "btn secondary", "Forget them all");
   forget.onclick = async () => {
     try { await api("/api/trust", {}); } catch (e) { return alert(e.message); }
-    $("sheet").classList.remove("open"); refresh();
+    closeSheet(); refresh();
   };
   openSheet("Always allowed", el("p", "", "These run without asking until you forget them or move the session again:"),
-    ...rules.map(r => el("pre", "", r.tool === "Bash" ? r.match + " …" : r.tool === "edit" ? "edits in " + r.match : r.tool + (r.match !== r.tool ? " " + r.match : ""))), forget);
-};
+    ...rules.map(r => el("div", "cmd", r.tool === "Bash" ? r.match + " …" : r.tool === "edit" ? "edits in " + r.match : r.tool + (r.match !== r.tool ? " " + r.match : ""))), forget);
+}
 
-$("preview").onclick = async () => {
+async function showPreview() {
   openSheet("Preview", el("p", "", "Looking for apps Claude started…"));
   let ports;
   try { ports = (await api("/api/ports")).ports; } catch (e) { return openSheet("Preview", el("p", "", e.message)); }
   if (!ports.length) return openSheet("Preview", el("p", "", "No app is running yet. Ask Claude to start it, for example \"start the dev server\", then come back here."));
   openSheet("Preview", el("p", "", "Apps Claude started on the server:"), ...ports.map(port => {
-    const b = el("button", "big", "Open the app on port " + port);
+    const b = el("button", "btn primary", "Open the app on port " + port);
     b.onclick = async () => {
       b.disabled = true; b.textContent = "Starting the preview… (up to a minute)";
       try {
         const { url } = await api("/api/preview", { port });
-        const link = el("a", "big", "Open port " + port + " ↗");
+        const link = el("a", "btn primary", "Open port " + port + " ↗");
         link.href = url; link.target = "_blank"; link.rel = "noopener noreferrer";
-        b.replaceWith(link, el("p", "", "Only this phone can open it. The link works once; tap Preview again for a new one."));
+        b.replaceWith(link, el("p", "", "Only this phone can open it. The link works once; open Preview again for a new one."));
       } catch (e) { b.disabled = false; b.textContent = "Open the app on port " + port; alert(e.message); }
     };
     return b;
   }));
-};
-$("send").onclick = sendMessage;
-
-// Labels for the permission modes; shift+Tab in Claude Code moves to the next one.
-const MODES = { normal: "manual", accept: "accept edits", plan: "plan", auto: "auto", bypass: "bypass" };
-const press = async keys => { try { await api("/api/keys", { keys }); } catch (e) { alert(e.message); } setTimeout(refresh, 400); };
-$("mode").onclick = () => press(["BTab"]);
-$("esc").onclick = () => press(["Escape"]);
+}
 
 // Notifications: the page subscribes this phone, and the server buzzes it when Claude needs you or is done.
 const pushReady = "serviceWorker" in navigator && "PushManager" in window;
 const keyBytes = key => Uint8Array.from(atob(key.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
+let notifyOn = false;
+function showBell() {
+  const note = $("bell")?.querySelector("small");
+  if (note) note.textContent = notifyOn ? "on" : "off";
+}
 async function subscribe() {
   const reg = await navigator.serviceWorker.register(base + "/sw.js");
   const { key } = await api("/api/push");
   let sub = await reg.pushManager.getSubscription();
-  // A subscription made for an older server key would be refused; start over with the current one.
+  // A subscription made for an older server key would be refused.
   if (sub && new Uint8Array(sub.options.applicationServerKey ?? []).join() !== keyBytes(key).join()) {
     await sub.unsubscribe();
     sub = null;
   }
   sub ??= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(key) });
   await api("/api/push", { subscription: sub.toJSON(), origin: location.origin });
-  $("bell").textContent = "🔔 On";
-  $("bell").classList.add("on");
+  notifyOn = true;
+  showBell();
 }
 async function unsubscribe() {
   const reg = await navigator.serviceWorker.getRegistration(base + "/sw.js");
@@ -628,11 +817,11 @@ async function unsubscribe() {
     await sub.unsubscribe();
   }
   localStorage.setItem("hopd-quiet", "1");
-  $("bell").textContent = "🔕 Off";
-  $("bell").classList.remove("on");
+  notifyOn = false;
+  showBell();
 }
-$("bell").onclick = async () => {
-  if ($("bell").classList.contains("on")) {
+async function toggleNotifications() {
+  if (notifyOn) {
     try { await unsubscribe(); } catch (e) { alert("Could not turn off notifications: " + e.message); }
     return;
   }
@@ -646,22 +835,10 @@ $("bell").onclick = async () => {
     if (await Notification.requestPermission() !== "granted") return alert("Notifications are blocked for this page in the browser settings.");
     await subscribe();
   } catch (e) { alert("Could not turn on notifications: " + e.message); }
-};
+}
 // Already allowed: renew quietly, in case the server or the browser forgot the subscription.
-// Turned off on this phone stays off.
 if (pushReady && Notification.permission === "granted" && !localStorage.getItem("hopd-quiet")) subscribe().catch(() => {});
-$("text").addEventListener("keydown", e => {
-  if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendMessage(); }
-});
-$("stop").onclick = async () => {
-  if (!confirm("Stop Claude now? Everything it is doing will be cancelled.")) return;
-  await api("/api/kill", {}); refresh();
-};
-$("start").onclick = async () => {
-  $("start").disabled = true; $("start").textContent = "Starting…";
-  try { await api("/api/start", {}); } catch (e) { alert(e.message); }
-  $("start").disabled = false; $("start").textContent = "Start Claude"; refresh();
-};
+
 // The real Claude Code screen, laid out for this phone's width, with the keys you'd press on a laptop.
 let termTimer = null, termSize = "";
 const PALETTE = ["#000000", "#ff7b72", "#3fb950", "#d29922", "#58a6ff", "#bc8cff", "#39c5cf", "#b1bac4",
@@ -777,6 +954,7 @@ async function sendToTerminal() {
   } catch (e) { alert(e.message); }
   setTimeout(showTerminal, 300);
 }
+$("term-send").innerHTML = ICONS.arrow;
 $("term-send").onclick = sendToTerminal;
 $("term-input").addEventListener("keydown", e => {
   if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); sendToTerminal(); }
@@ -792,7 +970,6 @@ function closeTerminal() {
   clearInterval(termTimer);
   $("term").classList.remove("open");
 }
-$("term-btn").onclick = openTerminal;
 $("term-close").onclick = closeTerminal;
 $("term-wait").onclick = closeTerminal;
 let fitTimer = null;
@@ -813,6 +990,7 @@ document.addEventListener("pointerdown", e => {
 
 refresh();
 setInterval(refresh, 2000);
+setInterval(tick, 1000);
 document.addEventListener("visibilitychange", refresh);
 addEventListener("focus", refresh);
 </script>
