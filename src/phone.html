@@ -52,6 +52,7 @@
   .thinking { display:flex; align-items:center; gap:10px; height:32px; }
   .orb-dot { color:var(--blue); flex:none; }
   .badge svg { color:var(--blue); }
+  .badge.bare { background:none; } .badge.bare svg { color:#A9C9FF; }
   .shimmer { font-size:14px; font-weight:500; color:transparent; background:linear-gradient(90deg, #7A7973 0%, #7A7973 35%, #E8E6E1 50%, #7A7973 65%, #7A7973 100%) 0 0 / 250% 100%;
              -webkit-background-clip:text; background-clip:text; animation:shimmer 2.2s linear infinite; }
   @keyframes shimmer { from { background-position:100% 0; } to { background-position:-150% 0; } }
@@ -694,8 +695,9 @@ function menuCard(menu) {
   if (/limit/i.test(menu.text)) {
     const badge = box.querySelector(".badge");
     const dot = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    badge.classList.add("bare");
     badge.replaceChildren(dot);
-    const handle = orb(dot, { state: "waiting", size: 20, label: "Waiting for the usage limit to reset" });
+    const handle = orb(dot, { state: "waiting", size: 28, label: "Waiting for the usage limit to reset" });
     if (handle) cardOrbs.add(handle);
   }
   const press = async keys => {
