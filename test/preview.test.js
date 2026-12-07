@@ -76,7 +76,7 @@ test('live reload sockets go through the gate too', async () => {
 test('the link waits until the tunnel name is in DNS', async () => {
   const { published } = await import('../src/preview.js');
   let asked = 0;
-  await published('x.trycloudflare.com', async () => (++asked < 3 ? [] : ['104.16.0.1']), 10, 1);
+  await published('x.trycloudflare.com', async () => (++asked < 3 ? [] : ['104.16.0.1']), 10, 1, 0);
   assert.equal(asked, 3);
   await assert.rejects(published('x.trycloudflare.com', async () => { throw new Error('ENOTFOUND'); }, 3, 1), /never showed up/);
 });

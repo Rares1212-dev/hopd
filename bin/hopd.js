@@ -53,6 +53,7 @@ function printLink(link) {
   }
   console.log(`Open this on your phone:\n\n  ${link.url}\n\n${qrText(link.url)}\n`);
   console.log('The link works once, for the first phone that opens it, and expires in 15 minutes.');
+  console.log('If the phone says DNS_PROBE_FINISHED_NXDOMAIN, the address is still spreading: wait a minute and open it again.');
 }
 
 const when = ms => new Date(ms).toISOString().slice(0, 16).replace('T', ' ');

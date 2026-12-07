@@ -30,15 +30,18 @@ export function listening(text) {
   return out;
 }
 
-// A phone that looks up a new tunnel too early caches "no such name" (DNS_PROBE_FINISHED_NXDOMAIN).
-// Public resolvers are asked directly so this machine's cache doesn't learn the early "no" either.
+// A phone that looks up a new tunnel too early gets "no such name" (DNS_PROBE_FINISHED_NXDOMAIN) and its
+// resolver keeps that for a minute. Public resolvers are asked directly so this machine's cache doesn't
+// learn the early "no" either; once they know the name, `settle` gives the rest of Cloudflare's
+// name servers time to catch up, since the phone's resolver may ask another one.
 const PUBLIC_DNS = new Resolver({ timeout: 3000, tries: 1 });
 PUBLIC_DNS.setServers(['1.1.1.1', '8.8.8.8']);
-export async function published(host, lookup = name => PUBLIC_DNS.resolve4(name), tries = 30, pause = 1000) {
+export async function published(host, lookup = name => PUBLIC_DNS.resolve4(name), tries = 30, pause = 1000, settle = 8000) {
+  const wait = ms => new Promise(r => setTimeout(r, ms));
   for (let i = 0; i < tries; i++) {
     const found = await lookup(host).catch(() => []);
-    if (found.length) return;
-    await new Promise(r => setTimeout(r, pause));
+    if (found.length) return wait(settle);
+    await wait(pause);
   }
   throw new Error('the preview tunnel started but its address never showed up in DNS');
 }
