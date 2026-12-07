@@ -11,7 +11,7 @@ test('rules are as narrow as the request allows', () => {
     assert.equal(ruleFor('Bash', { command }), null, command);
   }
   assert.deepEqual(ruleFor('WebFetch', { url: 'https://docs.example.com/a?b' }).match, 'docs.example.com');
-  assert.deepEqual(ruleFor('Edit', { file_path: '/etc/nginx/site.conf' }), { tool: 'edit', match: '/etc/nginx', label: 'edits in /etc/nginx' });
+  assert.deepEqual(ruleFor('Edit', { file_path: '/srv/www/site.conf' }), { tool: 'edit', match: '/srv/www', label: 'edits in /srv/www' });
   assert.equal(ruleFor('AskUserQuestion', {}), null);
   assert.equal(ruleFor('mcp__github__create_issue', {}).match, 'mcp__github__create_issue');
 });
