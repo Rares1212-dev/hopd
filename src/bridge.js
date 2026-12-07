@@ -63,10 +63,10 @@ async function readJson(req) {
 /**
  * claude: the session from claude.js. transcript: () => the transcript text or null.
  * approvals: { pending(), decide(id, decision) }. devices: from devices.js. activity: from activity.js.
- * name: the project's folder name, shown on the phone. page: the phone page's HTML. files: { path: { type, body } } served without pairing (service worker,
+ * name, host: the project's folder and the server, shown on the phone. since: when serving began. page: the phone page's HTML. files: { path: { type, body } } served without pairing (service worker,
  * icons). push: from push.js, for notifications. presence: { seen() }, told when the page is on screen. workspace: from workspace.js. previews: from preview.js.
  */
-export function createBridge({ devices, activity, claude, transcript, approvals, page, name = '', files = {}, push = null, workspace = null, previews = null, presence = { seen() {} } }) {
+export function createBridge({ devices, activity, claude, transcript, approvals, page, name = '', host = '', since = Date.now(), files = {}, push = null, workspace = null, previews = null, presence = { seen() {} } }) {
   const need = (thing, what) => {
     if (!thing) throw new BadRequest(`${what} is not available here`);
     return thing;
@@ -77,6 +77,8 @@ export function createBridge({ devices, activity, claude, transcript, approvals,
     const plan = planPrompt(screen);
     return {
       project: name,
+      host,
+      since,
       plan: plan && { ...plan, text: (text && lastPlan(text)) ?? '' },
       menu: plan ? null : menuPrompt(screen),
       running: claude.running(),
@@ -160,6 +162,12 @@ export function createBridge({ devices, activity, claude, transcript, approvals,
       activity.add('photo', { file });
       return { path: file };
     },
+    'POST /api/file': ({ data, name }) => {
+      const file = need(workspace, 'Files').saveFile(data, name);
+      if (!file) throw new BadRequest('send a PDF or a text file (code, notes, CSV, JSON…)');
+      activity.add('file', { file });
+      return { path: file };
+    },
     'GET /api/image': query => {
       const image = need(workspace, 'Photos').image(String(query.name ?? ''));
       if (!image) throw new BadRequest('no such picture');
@@ -223,7 +231,9 @@ export function createBridge({ devices, activity, claude, transcript, approvals,
     if (!handler) return send(404, 'not found', 'text/plain');
     try {
       const input = req.method === 'GET' ? Object.fromEntries(new URL(req.url, 'http://phone').searchParams)
-        : url === '/api/upload' ? await readBody(req, MAX_IMAGE) : await readJson(req);
+        : url === '/api/upload' ? await readBody(req, MAX_IMAGE)
+        : url === '/api/file' ? { data: await readBody(req, MAX_IMAGE), name: new URL(req.url, 'http://phone').searchParams.get('name') ?? '' }
+        : await readJson(req);
       const result = await handler(input);
       if (result?.type) return send(200, result.body, result.type, result.headers);
       send(200, result ?? { ok: true });

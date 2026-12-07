@@ -74,3 +74,15 @@ test('photos: only real pictures are kept, and read back by name', () => {
   assert.deepEqual(ws.image(path.basename(file)), { type: 'image/png', body: PNG });
   for (const bad of ['../hopd/settings.json', 'x.png/..', 'nope.png']) assert.equal(ws.image(bad), null, bad);
 });
+
+test('files from the phone: documents and text only, named safely', () => {
+  const root = tempDir('hopd-ws-files-');
+  const ws = workspace({ project: root, configDir: root, home: path.join(root, 'hopd') });
+  const pdf = ws.saveFile(Buffer.from('%PDF-1.7 body'), 'Quote for client (final).pdf');
+  assert.match(path.basename(pdf), /^\d{14}-[0-9a-f]{8}-Quote-for-client-final\.pdf$/);
+  assert.equal(ws.saveFile(Buffer.from('MZ binary'), 'notes.pdf'), null, 'not really a PDF');
+  assert.equal(ws.saveFile(Buffer.from([0x41, 0x00, 0x42]), 'data.txt'), null, 'binary behind a text name');
+  assert.equal(ws.saveFile(Buffer.from('echo hi'), 'run.exe'), null);
+  assert.equal(ws.saveFile(Buffer.from('x'), '../../.bashrc'), null);
+  assert.ok(ws.saveFile(Buffer.from('a,b\n1,2\n'), '../../evil/data.csv').endsWith('-data.csv'), 'only the name is kept');
+});

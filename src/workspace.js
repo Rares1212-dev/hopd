@@ -38,7 +38,9 @@ const IMAGE_TYPES = [
   ['webp', b => b.subarray(0, 4).toString('latin1') === 'RIFF' && b.subarray(8, 12).toString('latin1') === 'WEBP'],
 ];
 export const IMAGE_NAME = /^[\w-]{1,80}\.(jpg|png|gif|webp)$/;
-const KEEP_IMAGES = 50;
+const FILE_TYPES = new Set(['pdf', 'txt', 'md', 'csv', 'json', 'log', 'yaml', 'yml', 'xml', 'html', 'css', 'js', 'ts', 'tsx', 'jsx',
+  'py', 'go', 'rs', 'java', 'c', 'cpp', 'h', 'sh', 'sql', 'toml']);
+const KEEP_UPLOADS = 50;
 const SKIP_DIRS = new Set(['.git', 'node_modules', '.next', 'dist', 'build', '.venv', 'venv', '__pycache__', '.cache']);
 const MAX_FILES = 20_000;
 const MAX_DIFF = 200_000;
@@ -92,6 +94,16 @@ function fileChange(file, status, diff) {
 export function workspace({ project, configDir, home }) {
   const uploads = path.join(home, 'uploads');
   let fileCache = { at: 0, list: [] };
+
+  function store(data, ext, stem = '') {
+    fs.mkdirSync(uploads, { recursive: true, mode: 0o700 });
+    const stamp = `${new Date().toISOString().replace(/\D/g, '').slice(0, 14)}-${randomBytes(4).toString('hex')}`;
+    const file = path.join(uploads, `${stamp}${stem && `-${stem}`}.${ext}`);
+    fs.writeFileSync(file, data, { mode: 0o600 });
+    const old = fs.readdirSync(uploads).filter(n => /^\d{14}-[0-9a-f]{8}/.test(n)).sort();
+    for (const n of old.slice(0, Math.max(old.length - KEEP_UPLOADS, 0))) fs.rmSync(path.join(uploads, n), { force: true });
+    return file;
+  }
 
   function listFiles() {
     if (Date.now() - fileCache.at < 10_000) return fileCache.list;
@@ -162,14 +174,16 @@ export function workspace({ project, configDir, home }) {
     // Outside the project, so photos never travel back with "hopd back".
     saveImage(data) {
       const type = IMAGE_TYPES.find(([, test]) => test(data))?.[0];
-      if (!type) return null;
-      fs.mkdirSync(uploads, { recursive: true, mode: 0o700 });
-      const name = `${new Date().toISOString().replace(/\D/g, '').slice(0, 14)}-${randomBytes(4).toString('hex')}.${type}`;
-      const file = path.join(uploads, name);
-      fs.writeFileSync(file, data, { mode: 0o600 });
-      const old = fs.readdirSync(uploads).filter(n => IMAGE_NAME.test(n)).sort();
-      for (const n of old.slice(0, Math.max(old.length - KEEP_IMAGES, 0))) fs.rmSync(path.join(uploads, n), { force: true });
-      return file;
+      return type ? store(data, type) : null;
+    },
+
+    // Documents and text files from the phone. Text must be text, so nothing else hides behind the name.
+    saveFile(data, original) {
+      const ext = /\.([a-z0-9]{1,5})$/i.exec(String(original))?.[1].toLowerCase();
+      if (!ext || !FILE_TYPES.has(ext)) return null;
+      if (ext === 'pdf' ? data.subarray(0, 5).toString('latin1') !== '%PDF-' : data.includes(0)) return null;
+      const stem = String(original).slice(0, -ext.length - 1).replace(/[^\w-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'file';
+      return store(data, ext, stem);
     },
 
     image(name) {
